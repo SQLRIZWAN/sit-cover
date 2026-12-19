@@ -38,4 +38,4 @@ fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, 'window.APP_CONFIG = ' + JSON.stringify(cfg, null, 2) + ';\n');
 console.log('config.js injected');
 console.log('  firebase  : ' + cfg.firebase.projectId + ' @ ' + cfg.firebase.databaseURL);
-console.log('  gemini    : ' + (cfg.geminiApiKey ? 'set (key …' + cfg.geminiApiKey.slice(-6) + ')' : 'MISSING'));
+console.log('  gemini    : ' + (cfg.geminiApiKey ? 'set' : 'MISSING'));
