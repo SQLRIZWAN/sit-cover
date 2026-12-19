@@ -297,21 +297,50 @@
     return arr;
   };
 
-  // The admin toggle "Stock visible on site" flips inStock off. A shopper must
-  // never meet one of those rows in the catalogue, the search or the assistant,
-  // so every listing on the website goes through this filter.
-  App.isHidden = function (p) {
-    return !!p && p.inStock === false;
+  // inStock is ONLY the visibility switch ("Website par dikhao"): false means
+  // hidden from the website. stockQty is separate: a visible product with
+  // stockQty 0 stays listed, shows the Out of Stock badge and cannot be added.
+  // Older pages read the badge/Add state from inStock, so copies handed out by
+  // prodList()/getProduct() carry inStock=false when stockQty is 0, plus
+  // _visible/_outOfStock so isHidden() can still tell the two apart. The raw
+  // record in App.state.products is never mutated.
+  function stockQtyOf(p) {
+    if (!p || p.stockQty === undefined || p.stockQty === null || p.stockQty === '') return null;
+    var n = Number(p.stockQty);
+    return isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  }
+  App.stockQtyOf = stockQtyOf;
+
+  App.isOutOfStock = function (p) {
+    if (!p) return false;
+    if (p._outOfStock === true) return true;
+    var q = stockQtyOf(p);
+    return q !== null && q <= 0;
   };
+
+  App.isHidden = function (p) {
+    if (!p) return false;
+    if (p._visible !== undefined) return p._visible === false;
+    return p.inStock === false && !App.isOutOfStock(p);
+  };
+
+  function productCopy(src, id) {
+    var o = {};
+    for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) o[k] = src[k];
+    o.id = id;
+    o._visible = src.inStock !== false;
+    o._outOfStock = App.isOutOfStock(src);
+    if (o._outOfStock) o.inStock = false;
+    return o;
+  }
 
   App.prodList = function () {
     var p = App.state.products || {};
     var arr = [];
     for (var id in p) {
-      var o = p[id] || {};
-      if (App.isHidden(o)) continue;
-      o.id = id;
-      arr.push(o);
+      var raw = p[id] || {};
+      if (raw.inStock === false) continue;
+      arr.push(productCopy(raw, id));
     }
     arr.sort(function (a, b) {
       var ao = typeof a.order === 'number' ? a.order : 0;
@@ -328,10 +357,7 @@
     if (id == null || id === '') return null;
     var src = (App.state.products || {})[id];
     if (!src) return null;
-    var o = {};
-    for (var k in src) if (Object.prototype.hasOwnProperty.call(src, k)) o[k] = src[k];
-    o.id = id;
-    return o;
+    return productCopy(src, id);
   };
 
   // Live stock state for one product. `have` is how many are already in the
@@ -1636,18 +1662,35 @@
     try {
       if (!firebase.auth) { finish(); return; }
       var a = firebase.auth();
-      if (!a.signInAnonymously) { finish(); return; }
+      var anonPending = false;
+      function ensureAnon() {
+        if (anonPending) return;
+        if (!a.signInAnonymously) { finish(); return; }
+        anonPending = true;
+        a.signInAnonymously().then(function (cred) {
+          anonPending = false;
+          if (cred && cred.user) setFbUid(cred.user);
+          finish();
+        }).catch(function (e) {
+          anonPending = false;
+          App.fbAuthError = (e && (e.message || e.code)) || 'sign-in failed';
+          console.warn('anonymous sign-in', App.fbAuthError);
+          setTimeout(finish, 300);
+        });
+      }
+      // Pehla auth event dekho: user pehle se signed in ho (Google) to anon
+      // sign-in bilkul mat karo, warna woh wapas anonymous ban jata hai.
+      // User na ho tab hi anon karo. Listener hamesha rehta hai taake har
+      // auth change par setFbUid update ho (sign-out par dobara anon).
       a.onAuthStateChanged(function (u) {
-        if (u) { setFbUid(u); finish(); }
+        setFbUid(u);
+        if (u) {
+          anonPending = false;
+          finish();
+        } else {
+          ensureAnon();
+        }
       }, function () { finish(); });
-      a.signInAnonymously().then(function (cred) {
-        if (cred && cred.user) setFbUid(cred.user);
-        finish();
-      }).catch(function (e) {
-        App.fbAuthError = (e && (e.message || e.code)) || 'sign-in failed';
-        console.warn('anonymous sign-in', App.fbAuthError);
-        setTimeout(finish, 300);
-      });
       setTimeout(finish, 4000);
     } catch (e) {
       App.fbAuthError = e && e.message;
