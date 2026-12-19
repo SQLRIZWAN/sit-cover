@@ -76,7 +76,7 @@
   function stockOf(item) {
     var qty = Math.max(1, Number(item.qty || 1));
     var p = App.getProduct ? App.getProduct(item.id) : null;
-    if (!p) return { ok: true, out: false, max: null, qty: qty, name: item.name };
+    if (!p) return { ok: !App.loaded.products, out: !!App.loaded.products, max: null, qty: qty, name: item.name };
     var out = p.inStock === false;
     var max = null;
     if (p.stockQty !== undefined && p.stockQty !== null && p.stockQty !== '') {
