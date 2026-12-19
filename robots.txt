@@ -1,8 +1,8 @@
-# Fix and Fit Store — https://fixandfit.store
+# Fix and Fit Store — https://shop.fixfit.store
 User-agent: *
 Allow: /
 
 # Admin panel is not for search engines
 Disallow: /sit-cover-admin/
 
-Sitemap: https://fixandfit.store/sitemap.xml
+Sitemap: https://shop.fixfit.store/sitemap.xml
