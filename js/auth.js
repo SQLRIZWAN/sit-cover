@@ -262,6 +262,9 @@
     var code = (e && e.code) || '';
     if (code === 'access_denied' || code === 'user_cancelled') return 'Google sign-in was cancelled.';
     if (code === 'bad_token') return 'Google sign-in failed — please try again.';
+    if (code === 'auth/admin-restricted-operation') return 'Login abhi band hai, thodi der baad try karo.';
+    if (code === 'auth/unauthorized-domain') return 'Is domain par login allowed nahi hai, shop wale link se kholo.';
+    if (code === 'auth/network-request-failed') return 'Internet slow hai, login phir try karo.';
     if (e && e.message) return e.message;
     if (e && e.description) return String(e.description).replace(/\+/g, ' ');
     return 'Google sign-in failed. Please try again.';
