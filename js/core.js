@@ -118,7 +118,7 @@
       { maxKm: null, fee: 5 }
     ],
     seo: {
-      baseUrl: 'https://fixandfit.store',
+      baseUrl: 'https://shop.fixfit.store',
       titleSuffix: '',
       description: '',
       keywords: '',
@@ -176,7 +176,7 @@
   }
 
   function pageUrl(seo, path) {
-    var base = String(seo.baseUrl || 'https://fixandfit.store').replace(/\/+$/, '');
+    var base = String(seo.baseUrl || 'https://shop.fixfit.store').replace(/\/+$/, '');
     var p = (path != null ? path : sitePath()).replace(/^\/+/, '');
     return p ? base + '/' + p : base + '/';
   }
@@ -1749,7 +1749,7 @@
       // Phones only allow a real install on https. Say so instead of sending
       // the customer to a browser menu that only makes a bookmark.
       if (t) t.textContent = 'Install needs the https link';
-      if (s) s.textContent = 'Open https://fixandfit.store, then install';
+      if (s) s.textContent = 'Open https://shop.fixfit.store, then install';
       b.classList.add('blocked');
     } else {
       if (t) t.textContent = 'Install app';
@@ -1779,7 +1779,7 @@
         return;
       }
       if (!window.isSecureContext) {
-        App.toast('This page is on http — phones only install apps from https. Open https://fixandfit.store', 'err');
+        App.toast('This page is on http — phones only install apps from https. Open https://shop.fixfit.store', 'err');
         return;
       }
       App.toast(isIOS()
