@@ -623,6 +623,14 @@
     el('wamdAmount').textContent = App.fmtKD(total);
 
     setPay(S.payment, true);
+    var ssBox = el('ssBox');
+    if (ssBox && ssBox.previousElementSibling) {
+      ssBox.previousElementSibling.textContent = 'Payment screenshot (required *)';
+    }
+    if (ssBox) {
+      var ssSmall = ssBox.querySelector('small');
+      if (ssSmall) ssSmall.textContent = 'WAMD order screenshot ke baghair submit nahi hoga';
+    }
     if (S.ss && S.ss.url) {
       el('ssPrev').classList.add('on');
       el('ssPrevImg').src = S.ss.url;
@@ -638,7 +646,7 @@
     if (w) w.style.display = method === 'wamd' ? 'block' : 'none';
 
     if (method === 'wamd' && !silent) {
-      App.toast('Pay to the WAMD details shown below, then attach the screenshot');
+      App.toast('WAMD details par pay karke screenshot lazmi attach karo — bina screenshot order submit nahi hoga');
     }
   }
 
@@ -743,6 +751,50 @@
     return k + '_' + fid;
   }
 
+  // Stock is deducted with a transaction per product, but only where the
+  // admin published a numeric stockQty (empty/null = unlimited, untouched).
+  // If any line cannot be covered, everything already deducted is put back
+  // and the order is stopped before it is written.
+  function rollbackStock(deducted) {
+    return Promise.all((deducted || []).map(function (d) {
+      return App.DB.ref('products/' + d.id + '/stockQty').transaction(function (cur) {
+        return typeof cur === 'number' ? cur + d.qty : undefined;
+      }).catch(function () {});
+    }));
+  }
+
+  function deductStock(sel) {
+    var byId = {};
+    var lines = [];
+    sel.forEach(function (x) {
+      var id = String(x.id);
+      if (!byId[id]) { byId[id] = { id: id, qty: 0, name: x.name || 'Product' }; lines.push(byId[id]); }
+      byId[id].qty += Math.max(1, Number(x.qty) || 1);
+    });
+    var deducted = [];
+    var chain = Promise.resolve();
+    lines.forEach(function (line) {
+      chain = chain.then(function () {
+        var prod = App.getProduct ? App.getProduct(line.id) : null;
+        if (!prod || typeof prod.stockQty !== 'number') return null;
+        return App.DB.ref('products/' + line.id + '/stockQty').transaction(function (cur) {
+          if (typeof cur !== 'number' || cur < line.qty) return undefined; // abort
+          return cur - line.qty;
+        }).then(function (res) {
+          if (!res || !res.committed) {
+            var e = new Error(line.name + ' ka stock khatam ho gaya hai');
+            e.stockOut = true;
+            throw e;
+          }
+          deducted.push(line);
+        });
+      });
+    });
+    return chain.then(function () { return deducted; }).catch(function (e) {
+      return rollbackStock(deducted).then(function () { throw e; });
+    });
+  }
+
   function doSubmit() {
     var btn = el('btnSubmit');
     if (!signedIn()) {
@@ -770,6 +822,18 @@
       goStep(2);
       return;
     }
+    if (S.payment === 'wamd' && !(S.ss && typeof S.ss.url === 'string' &&
+        (/^data:image\//i.test(S.ss.url) || /^https:\/\//i.test(S.ss.url)))) {
+      App.toast('WAMD payment ka screenshot lazmi hai — pehle screenshot attach karo, phir order submit hoga', 'err');
+      goStep(4);
+      var ssBox = el('ssBox');
+      if (ssBox) {
+        try { ssBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        ssBox.style.outline = '2px solid #dc2626';
+        setTimeout(function () { ssBox.style.outline = ''; }, 2500);
+      }
+      return;
+    }
 
     setBtnLoading(btn, true, 'Submitting order…');
     var stopProgress = startSubmitProgress(btn);
@@ -783,6 +847,7 @@
     var order = {
       items: sel.map(function (x) {
         return {
+          id: x.id,
           productId: x.id,
           name: x.name,
           price: App.linePrice(x),
@@ -795,6 +860,8 @@
       total: total,
       distanceKm: S.distance != null ? Math.round(S.distance * 10) / 10 : null,
       paymentMethod: S.payment,
+      paymentStatus: S.payment === 'wamd' ? 'wamd_verify_pending' : 'cod_pending',
+      stockDeducted: false,
       customer: {
         name: S.customer.name,
         phone: S.customer.phone,
@@ -817,15 +884,20 @@
     var id = ref.key;
     order.id = id;
 
-    var myIdsWrites = [];
-    if (App.fbUid) {
-      myIdsWrites.push(App.DB.ref('stats/myorders/' + App.fbUid + '/' + id).set(true).catch(function () {}));
-    }
-    var accUid = me.uid || '';
-    if (accUid && accUid !== App.fbUid) {
-      myIdsWrites.push(App.DB.ref('stats/myorders/' + accUid + '/' + id).set(true).catch(function () {}));
-    }
-    var savePromise = Promise.all([ref.set(order)].concat(myIdsWrites));
+    var deducted = [];
+    var savePromise = deductStock(sel).then(function (done) {
+      deducted = done;
+      order.stockDeducted = deducted.length > 0;
+      var myIdsWrites = [];
+      if (App.fbUid) {
+        myIdsWrites.push(App.DB.ref('stats/myorders/' + App.fbUid + '/' + id).set(true).catch(function () {}));
+      }
+      var accUid = me.uid || '';
+      if (accUid && accUid !== App.fbUid) {
+        myIdsWrites.push(App.DB.ref('stats/myorders/' + accUid + '/' + id).set(true).catch(function () {}));
+      }
+      return Promise.all([ref.set(order)].concat(myIdsWrites));
+    });
     var saveTimeout = new Promise(function (_, reject) {
       setTimeout(function () { reject(new Error('The connection is taking too long. Please check internet and try again.')); }, 15000);
     });
@@ -887,7 +959,14 @@
     }).catch(function (e) {
       stopProgress();
       setBtnLoading(btn, false);
-      App.toast('Could not save order: ' + (e.message || 'please try again'), 'err');
+      if (deducted.length) rollbackStock(deducted);
+      if (e && e.stockOut) {
+        App.toast(e.message + ' — order submit nahi hua', 'err');
+        goStep(1);
+        renderCart();
+      } else {
+        App.toast('Could not save order: ' + (e.message || 'please try again'), 'err');
+      }
     });
   }
 
