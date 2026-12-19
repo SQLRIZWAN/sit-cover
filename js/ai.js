@@ -753,7 +753,7 @@
     var cfg = window.APP_CONFIG || {};
     var key = (cfg.geminiApiKey || '').trim();
     var proxy = aiProxyUrl();
-    var models = (cfg.geminiModels && cfg.geminiModels.length) ? cfg.geminiModels : ['gemini-2.5-flash'];
+    var models = (cfg.geminiModels && cfg.geminiModels.length) ? cfg.geminiModels : ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite'];
     if (!proxy && !key) return Promise.reject(new Error('AI key not configured'));
 
     function tryModel(i) {
@@ -786,7 +786,7 @@
         return r.text().then(function (t) {
           if (!r.ok) {
             var err = new Error(model + ' HTTP ' + r.status);
-            err.retry = r.status === 429 || r.status >= 500 || r.status === 404 || r.status === 400;
+            err.retry = r.status === 429 || r.status >= 500 || r.status === 404 || r.status === 400 || r.status === 403;
             throw err;
           }
           var j;
