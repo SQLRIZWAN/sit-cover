@@ -29,7 +29,8 @@ const cfg = {
     appId: fb.appId,
     measurementId: fb.measurementId || ''
   },
-  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim() || fail('Secret GEMINI_API_KEY is empty or missing.'),
+  geminiApiKey: '',
+  aiProxyUrl: 'https://chat.fixfit.store/chat',
   geminiModels: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite']
 };
 
@@ -38,4 +39,4 @@ fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, 'window.APP_CONFIG = ' + JSON.stringify(cfg, null, 2) + ';\n');
 console.log('config.js injected');
 console.log('  firebase  : ' + cfg.firebase.projectId + ' @ ' + cfg.firebase.databaseURL);
-console.log('  gemini    : ' + (cfg.geminiApiKey ? 'set' : 'MISSING'));
+console.log('  ai proxy  : ' + cfg.aiProxyUrl);
