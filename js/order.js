@@ -26,11 +26,25 @@
     return !!(window.AppAuth && AppAuth.profile && AppAuth.profile());
   }
 
+  function renderGateSummary() {
+    var box = el('gateSummary'); if (!box) return;
+    try {
+      var items = App.Cart.list();
+      if (!items.length) { box.hidden = true; return; }
+      var sub = 0, n = 0;
+      items.forEach(function (x) { sub += App.linePrice(x) * (x.qty || 1); n += (x.qty || 1); });
+      el('gateCount').textContent = 'Basket (' + n + ' item' + (n > 1 ? 's' : '') + ')';
+      el('gateSubtotal').textContent = App.fmtKD(sub);
+      el('gateTotal').textContent = App.fmtKD(sub);
+      box.hidden = false;
+    } catch (e) { box.hidden = true; }
+  }
   function applyGate() {
     var gate = el('loginGate'), flow = el('orderFlow'), done = el('doneView');
     if (!gate) return;
     var yes = signedIn();
     gate.hidden = yes;
+    if (!yes) renderGateSummary();
     gate.style.display = yes ? 'none' : 'block';
     if (flow) flow.style.display = yes ? '' : 'none';
     if (done) done.style.display = (yes && S.done) ? 'block' : 'none';
