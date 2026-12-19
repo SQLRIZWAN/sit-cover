@@ -1,13 +1,13 @@
 /* Sit Cover shell — network first, cache as an offline fallback.
    Never cache cross-origin calls (fonts, Firebase, Gemini).
    Bump CACHE whenever a release must invalidate old offline copies. */
-var CACHE = 'sit-cover-v8';
+var CACHE = 'sit-cover-v9';
 var SHELL = [
   './',
   './index.html', './order.html', './order', './product', './profile', './product.html', './profile.html',
   './myorders.html', './privacy.html', './about.html', './report.html', './wamd.html',
   './css/style.css', './css/leaflet.css',
-  './js/core.js', './js/auth.js', './js/ai.js', './js/home.js',
+  './js/config.js', './js/core.js', './js/auth.js', './js/ai.js', './js/home.js',
   './js/order.js', './js/product.js', './js/profile.js', './js/myorders.js',
   './js/leaflet.js',
   './js/report.js', './js/wamd.js',
@@ -23,7 +23,7 @@ self.addEventListener('install', function (e) {
       return Promise.all(SHELL.map(function (u) {
         // Khali (0-byte) response cache mat karo — kharab deploy ka khali
         // HTML cache ho jaye to white screen chipak jati hai.
-        return fetch(u).then(function (res) {
+        return fetch(u,{cache:'no-store'}).then(function (res) {
           if (res && res.ok && res.headers.get('content-length') !== '0') return c.put(u, res);
         }).catch(function () {});
       }));
@@ -54,7 +54,7 @@ self.addEventListener('fetch', function (e) {
   if (url.origin !== self.location.origin) return;
 
   e.respondWith(
-    fetch(req).then(function (res) {
+    fetch(req,{cache:'no-store'}).then(function (res) {
       if (res && res.ok && res.type === 'basic' && res.headers.get('content-length') !== '0') {
         var copy = res.clone();
         caches.open(CACHE).then(function (c) { c.put(req, copy); });

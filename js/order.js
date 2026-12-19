@@ -27,7 +27,7 @@
     return !!(window.AppAuth && AppAuth.profile && AppAuth.profile());
   }
 
-  function renderGateSummary() { try { saveDraft(); } catch (e) {}
+  function renderGateSummary() { try { if (signedIn() || n > 1) saveDraft(); } catch (e) {}
     var box = el('gateSummary'); if (!box) return;
     try {
       var items = App.Cart.list();
@@ -123,7 +123,7 @@
   }
 
   function saveDraft() {
-    try { localStorage.setItem(App.scopedKey('sc_order_draft'), JSON.stringify({ sel: S.sel, customer: S.customer, distance: S.distance })); } catch (e) {}
+    try { localStorage.setItem(App.scopedKey('sc_order_draft'), JSON.stringify({ sel: S.sel, customer: S.customer, distance: S.distance, step: S.step, payment: S.payment, transferId: S.transferId })); } catch (e) {}
   }
 
   function restoreDraft() {
@@ -134,6 +134,9 @@
       S.selInit = true;
       S.customer = d.customer || S.customer;
       S.distance = d.distance == null ? null : d.distance;
+      if (d.payment === 'wamd' || d.payment === 'cod') S.payment = d.payment;
+      if (d.transferId) { S.transferId = d.transferId; if (el('fTransferId')) el('fTransferId').value = d.transferId; }
+      S.restoreStep = Math.min(5, Math.max(1, Number(d.step) || 1));
       if (el('fName')) el('fName').value = S.customer.name || '';
       if (el('fPhone')) el('fPhone').value = S.customer.phone || '';
       var parts = String(S.customer.address || '').split(', ');
@@ -151,6 +154,7 @@
 
   function goStep(n) {
     S.step = n;
+    try { saveDraft(); } catch (e) {}
     Array.prototype.forEach.call(document.querySelectorAll('.ostep'), function (e) {
       e.classList.toggle('on', Number(e.getAttribute('data-step')) === n);
     });
@@ -164,7 +168,7 @@
     });
     if (n === 1) renderCart();
     if (n === 2) { renderDetails(); }
-    if (n === 4 || n === 5) renderPayment();
+    if (n === 3 || n === 4 || n === 5) renderPayment();
     // Move keyboard/screen-reader focus to the new step heading so assistive
     // technology announces the change instead of staying on the old button.
     var head = document.querySelector('.ostep[data-step="' + n + '"] h3, .ostep[data-step="' + n + '"] h2');
@@ -610,6 +614,7 @@
   }
 
   function renderPayment() {
+    syncSel(App.Cart.list());
     var sel = selectedItems();
     var sub = subtotal();
     var fee = feeNow();
@@ -1190,12 +1195,12 @@
         // Choosing a method only selects it. The customer must tap
         // "Continue to confirm" to advance — an accidental tap on the card
         // used to skip the summary entirely.
-        setPay(o.getAttribute('data-pay'));
+        setPay(o.getAttribute('data-pay')); renderPayment(); try{saveDraft();}catch(e){}
       });
     });
 
     var s3n = el('s3Next');
-    if (s3n) s3n.addEventListener('click', function () { goStep(4); });
+    if (s3n) s3n.addEventListener('click', function () { syncSel(App.Cart.list()); if (!selectedItems().length) { App.toast('Select at least one product','err'); goStep(1); return; } goStep(4); });
     var s4b = el('s4Back');
     if (s4b) s4b.addEventListener('click', function () { goStep(3); });
     var s4n = el('s4Next');
@@ -1230,6 +1235,7 @@
     var s3b = el('s3Back');
     if (s3b) s3b.addEventListener('click', function () { goStep(2); });
 
+    var ftid = el('fTransferId'); if (ftid) ftid.addEventListener('input', function(){ S.transferId = ftid.value.trim(); try{saveDraft();}catch(e){} });
     var btnSubmit = el('btnSubmit');
     if (btnSubmit) btnSubmit.addEventListener('click', doSubmit);
 
@@ -1241,9 +1247,7 @@
 
     // WAMD account name / number live in the database — re-render the payment
     // step whenever the admin changes them.
-    App.on('config', function () {
-      if (S.step === 4 || S.step === 5) renderPayment();
-    });
+    App.on('config', function () { renderPayment(); });
 
     var gBtn = el('lgGoogle');
     if (gBtn) gBtn.addEventListener('click', function () {
@@ -1257,22 +1261,27 @@
     // change underneath it — repaint or at least re-base the selection.
     function rebake() {
       if (S.step === 1 && !S.done) renderCart();
-      else syncSel(App.Cart.list());
+      else { syncSel(App.Cart.list()); renderPayment(); }
     }
     App.on('cart', rebake);
     App.on('products', rebake);
 
+    window.addEventListener('pageshow', function(){ syncSel(App.Cart.list()); if (S.step===1) renderCart(); renderPayment(); });
     restoreDraft();
     applyGate();
     fillFromProfile();
 
     var qp = new URLSearchParams(location.search);
+    setPay(S.payment, true);
     if (qp.get('payment') === 'wamd' || qp.get('paid') === '1') {
-      S.payment = 'wamd';
-      goStep(3);
+      S.payment = 'wamd'; setPay('wamd', true);
+      goStep(4);
+    } else if (S.restoreStep && S.restoreStep > 1 && signedIn() && App.Cart.list().length) {
+      goStep(S.restoreStep);
     } else {
       goStep(1);
     }
+    renderPayment();
   }
 
   if (document.readyState === 'loading') {

@@ -1,0 +1,10 @@
+/*.html
+  Cache-Control: no-store
+/order
+  Cache-Control: no-store
+/js/*
+  Cache-Control: no-store
+/sw.js
+  Cache-Control: no-store
+/css/*
+  Cache-Control: no-cache
