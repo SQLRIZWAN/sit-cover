@@ -53,7 +53,7 @@
 
   function catName(id) {
     var c = (App.state.categories || {})[id];
-    return c ? c.name : '';
+    return (c && c.name) ? String(c.name) : '';
   }
 
   function cardHTML(p) {
@@ -122,6 +122,7 @@
     if (!grid) return;
 
     if (!App.loaded.products) {
+      if (loadTimedOut) { showLoadError(); return; }
       grid.innerHTML = skeletonHTML();
       return;
     }
@@ -193,8 +194,8 @@
   App.on('categories', function () { renderTabs(); });
   App.on('products', function () { renderTabs(); renderGrid(); });
 
-  setTimeout(function () {
-    if (App.loaded.products) return;
+  var loadTimedOut = false;
+  function showLoadError() {
     var g = document.getElementById('productGrid');
     if (!g) return;
     g.innerHTML = '<div class="empty"><div class="big">📡</div><b>Live data is slow right now</b>' +
@@ -202,6 +203,11 @@
       '<button class="btn-retry" type="button">Retry</button></div>';
     var b = g.querySelector('.btn-retry');
     if (b) b.addEventListener('click', function () { location.reload(); });
+  }
+  setTimeout(function () {
+    if (App.loaded.products) return;
+    loadTimedOut = true;
+    showLoadError();
   }, 9000);
 
   document.addEventListener('click', function (e) {
