@@ -1444,6 +1444,7 @@
       // Subscribers (WAMD page, checkout payment step, …) must run even if a
       // piece of chrome on this page is missing — never let paint kill them.
       fire('config');
+      if (!App._visitorTracked) { App._visitorTracked = true; trackVisitor(DB); }
     try { applyConfigUI(); } catch (e) { console.error('configUI', e); }
     try { App.applySEO(); } catch (e) { console.error('seo', e); }
     }, function (e) { console.warn('config', e); showOffline('Cannot read live data: ' + (e.message || ''), true); });
@@ -1453,12 +1454,24 @@
       App.loaded.categories = true;
       renderDrawerCats();
       fire('categories');
+    }, function (e) {
+      console.warn('categories', e);
+      App.loaded.categories = true;
+      fire('categories');
+      showOffline('Category load nahi hui — internet check karke retry karo.', true);
     });
 
     DB.ref('products').on('value', function (s) {
       App.state.products = s.val() || {};
       App.loaded.products = true;
+      var bar = $('#offlineBar');
+      if (bar) bar.classList.remove('on');
       fire('products');
+    }, function (e) {
+      console.warn('products', e);
+      App.loaded.products = true;
+      fire('products');
+      showOffline('Product load nahi hue — internet check karke retry karo.', true);
     });
 
     // Live feed of the customer's OWN orders — powers the "My Orders" badge,
@@ -1466,8 +1479,6 @@
     // collection to shoppers, so we keep a tiny id list per account
     // (stats/myorders/{fid}) and attach one listener per order id.
     watchMyOrderIds(DB);
-
-    trackVisitor(DB);
   }
 
   var myWatch = { idsRefs: [], idsCb: null, rows: [], seen: {}, vals: {}, fid: '', uid: '' };
@@ -1626,14 +1637,18 @@
 
     loadFbFile('firebase-app-compat.js', function (e1) {
       if (e1) { showOffline('Cannot load Firebase — check your internet or ad-blocker.', true); return; }
-      loadFbFile('firebase-auth-compat.js', function () {
+      loadFbFile('firebase-auth-compat.js', function (eAuth) {
+        if (eAuth) console.warn('firebase auth module load fail', eAuth);
         loadFbFile('firebase-database-compat.js', function (e2) {
           if (e2) { showOffline('Cannot load Firebase database module.', true); return; }
           try {
             firebase.initializeApp(cfg);
-            // Anonymous sign-in is what unlocks read access to this customer's
-            // own orders (the database rules require auth != null).
-            startAnonAuth(function () { connectDB(); fire('fbReady'); });
+            // Product/category/config public-read hain: data login ka
+            // intezaar kiye bina load karo, warna auth slow/fail ho to
+            // poori shop "Loading products" par atak jati hai.
+            // Anonymous sign-in saath-saath chalta hai (apne order ke liye).
+            connectDB(); fire('fbReady');
+            startAnonAuth(function () { syncMyOrders(); });
           } catch (e) {
             console.error(e);
             showOffline('Firebase init error: ' + e.message, true);
