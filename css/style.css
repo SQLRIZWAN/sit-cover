@@ -2544,30 +2544,32 @@ h1, h2, h3 { letter-spacing: -.02em; }
 }
 .ai-chips button:hover { border-color: var(--ink); }
 .ai-chips button:active { transform: scale(.97); }
-/* Chat ke andar bara saaf product card */
+/* Chat ke andar compact product card (pehle se takreeban 30% chota) */
 .ai-prod {
-  max-width: 100%; align-self: stretch; border: 1px solid var(--line);
-  border-radius: 22px; box-shadow: var(--sh); background: #ffffff;
+  width: min(70%, 340px); max-width: 70%; align-self: flex-start;
+  border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: var(--sh); background: #ffffff;
 }
 .ai-prod .ap-img { aspect-ratio: 4 / 3; background: #f2f4f7; }
 .ai-prod .ap-off {
-  position: absolute; left: 12px; top: 12px; background: var(--bad); color: #ffffff;
-  font-size: 12px; font-weight: 800; padding: 5px 10px; border-radius: 999px;
+  position: absolute; left: 8px; top: 8px; background: var(--bad); color: #ffffff;
+  font-size: 10.5px; font-weight: 800; padding: 4px 8px; border-radius: 999px;
 }
-.ai-prod .ap-hint { background: rgba(255, 255, 255, .92); color: var(--ink); right: 12px; bottom: 12px; padding: 6px 11px; }
-.ai-prod .ap-b { padding: 16px; }
-.ai-prod .ap-cat { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #98a2b3; margin-bottom: 3px; }
-.ai-prod .ap-b > b { font-size: 17px; line-height: 1.35; color: var(--ink); }
-.ai-prod .pr { font-size: 20px; font-weight: 800; color: var(--ink); margin: 8px 0 14px; }
-.ai-prod .ap-acts { gap: 10px; }
-.ai-prod .ap-acts .btn { min-height: 50px; border-radius: 14px; font-size: 14.5px; }
-.ai-prod .ap-toggle { min-height: 44px; color: var(--muted); border-top-color: var(--line); margin-top: 10px; }
-.ai-prod .ap-more { padding: 2px 16px 16px; }
-.ai-prod .ap-more p { font-size: 14px; color: #475467; }
-.ai-prod .ap-specs { font-size: 13.5px; }
-.ai-prod .ap-specs li { border-bottom-color: var(--line); padding: 6px 0; }
+.ai-prod .ap-hint { background: rgba(255, 255, 255, .92); color: var(--ink); right: 8px; bottom: 8px; padding: 4px 8px; font-size: 10px; }
+.ai-prod .ap-b { padding: 11px; }
+.ai-prod .ap-cat { font-size: 9.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #98a2b3; margin-bottom: 2px; }
+.ai-prod .ap-b > b { font-size: 14px; line-height: 1.3; color: var(--ink); }
+.ai-prod .pr { font-size: 16px; font-weight: 800; color: var(--ink); margin: 5px 0 9px; gap: 5px; }
+.ai-prod .ap-stock { font-size: 9px; padding: 2px 6px; }
+.ai-prod .ap-acts { gap: 7px; }
+.ai-prod .ap-acts .btn { min-height: 38px; border-radius: 10px; font-size: 12.5px; padding: 7px 5px; }
+.ai-prod .ap-toggle { min-height: 34px; color: var(--muted); border-top-color: var(--line); margin-top: 7px; font-size: 11.5px; }
+.ai-prod .ap-more { padding: 2px 11px 11px; }
+.ai-prod .ap-more p { font-size: 12.5px; color: #475467; }
+.ai-prod .ap-specs { font-size: 12px; }
+.ai-prod .ap-specs li { border-bottom-color: var(--line); padding: 4px 0; }
 .ai-prod .ap-specs li b { color: var(--ink); }
-.ai-prod .ap-link { color: var(--gold-d); font-size: 14px; }
+.ai-prod .ap-link { color: var(--gold-d); font-size: 12.5px; min-height: 32px; }
 .ai-att { background: #f0fdfa; border-top: 1px solid var(--line); padding: 10px 14px; color: var(--ink); }
 .ai-att img { width: 54px; height: 54px; border-radius: 12px; border: 1px solid var(--line); }
 .ai-att-tx { display: flex; flex-direction: column; line-height: 1.3; }
@@ -2618,7 +2620,7 @@ h1, h2, h3 { letter-spacing: -.02em; }
   .pd-actions .act-cart { flex: 1 1 0; }
   .panel { padding: 18px; border-radius: 18px; }
   .msg { max-width: 88%; font-size: 15px; }
-  .ai-prod .ap-acts .btn { font-size: 14px; padding: 10px 8px; }
+  .ai-prod .ap-acts .btn { font-size: 12.5px; padding: 7px 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .p-card:hover .p-media img { transform: none; }

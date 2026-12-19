@@ -1,7 +1,7 @@
 /* Sit Cover shell — network first, cache as an offline fallback.
    Never cache cross-origin calls (fonts, Firebase, Gemini).
    Bump CACHE whenever a release must invalidate old offline copies. */
-var CACHE = 'sit-cover-v5';
+var CACHE = 'sit-cover-v6';
 var SHELL = [
   './',
   './index.html', './order.html', './order', './product', './profile', './product.html', './profile.html',
