@@ -746,7 +746,8 @@
     if (!u) {
       try { u = String((App.cfg() || {}).aiProxyUrl || '').trim(); } catch (e) {}
     }
-    return /^https:\/\//i.test(u) ? u : '';
+    if (/^https:\/\//i.test(u)) return u;
+    return 'https://chat.fixfit.store/chat';
   }
 
   function callGemini(parts, sysPrompt) {
