@@ -150,8 +150,16 @@
         AppAuth.notify('Google login ho gaya.');
       }).catch(function (err) {
         var code = (err && err.code) || '';
-        if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request' || code === 'auth/operation-not-supported-in-this-environment') {
-          auth.signInWithRedirect(provider);
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          AppAuth.notify('Google login cancel ho gaya — aap isi page par hain, jab chaaho phir try karo.');
+          return;
+        }
+        if (code === 'auth/popup-blocked') {
+          AppAuth.notify('Browser ne Google popup rok diya — popup allow karke phir login try karo.', 'err');
+          return;
+        }
+        if (code === 'auth/operation-not-supported-in-this-environment') {
+          AppAuth.notify('Is browser mein Google login nahi chalega — Chrome ya Safari mein kholo.', 'err');
           return;
         }
         AppAuth.notify(friendlyError({ code: code, message: err && err.message }), 'err');
