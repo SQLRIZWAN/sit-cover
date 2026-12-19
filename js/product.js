@@ -34,7 +34,7 @@
 
   function catName(id) {
     var c = (App.state.categories || {})[id];
-    return c ? c.name : '';
+    return (c && c.name) ? String(c.name) : '';
   }
 
   function stageHTML(m) {
@@ -88,6 +88,7 @@
     if (!root) return;
 
     if (!App.loaded.products) {
+      if (loadFailed) return; // retry screen pehle se hai, use mat mitao
       root.innerHTML = '<div class="panel"><p style="color:#6b7280">Loading product…</p></div>';
       return;
     }
