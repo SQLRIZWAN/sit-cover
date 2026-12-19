@@ -29,7 +29,7 @@ const cfg = {
     appId: fb.appId,
     measurementId: fb.measurementId || ''
   },
-  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim() || fail('Secret GEMINI_API_KEY is empty or missing.'),
   geminiModels: ['gemini-3.5-flash-lite', 'gemini-2.5-flash']
 };
 
