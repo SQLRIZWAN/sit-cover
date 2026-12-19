@@ -1385,12 +1385,12 @@
   function initPreloader() {
     var t0 = Date.now();
     function hide() {
-      var wait = Math.max(0, 650 - (Date.now() - t0));
+      var wait = Math.max(0, 350 - (Date.now() - t0));
       setTimeout(App.hidePreloader, wait);
     }
-    if (document.readyState === 'complete') hide();
-    else window.addEventListener('load', hide);
-    setTimeout(App.hidePreloader, 2600);
+    if (document.readyState !== 'loading') hide();
+    else document.addEventListener('DOMContentLoaded', hide);
+    setTimeout(App.hidePreloader, 700);
   }
 
   function showOffline(msg, retry) {
