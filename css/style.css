@@ -2625,3 +2625,19 @@ h1, h2, h3 { letter-spacing: -.02em; }
 @media (prefers-reduced-motion: reduce) {
   .p-card:hover .p-media img { transform: none; }
 }
+
+/* Checkout flow v2: simple steps */
+.loc-simple{margin-top:14px}
+.loc-main{width:100%;min-height:54px;font-size:16px;border-radius:14px}
+.loc-info{margin-top:10px;font-size:13.5px;color:var(--muted);text-align:center;line-height:1.5}
+.wamd-lab{font-size:12px;font-weight:800;letter-spacing:.06em;color:#92400e}
+.wamd-box .amt{font-size:34px;margin:4px 0 10px}
+.wamd-rows{border-top:1px dashed #e5c07b;border-bottom:1px dashed #e5c07b;padding:8px 0;margin-bottom:6px}
+.wamd-paynow{width:100%;min-height:54px;font-size:17px;margin-top:16px;border-radius:14px}
+.wamd-note{font-size:13px;color:#92400e;text-align:center;margin:10px 0 0;line-height:1.5}
+.cod-total{display:flex;justify-content:space-between;align-items:center;background:#f0fdfa;border:1.5px solid #99f6e4;border-radius:14px;padding:16px;margin-bottom:14px}
+.cod-total b{font-size:24px;color:var(--navy)}
+.proof-lab{display:block;font-size:14px;font-weight:800;margin-bottom:8px}
+.proof-summary{margin-top:16px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px;padding:13px}
+.stepper .stp small{font-size:10.5px}
+@media(max-width:560px){.stepper{transform:scale(.86)}}

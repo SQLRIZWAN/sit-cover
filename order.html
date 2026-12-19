@@ -13,8 +13,6 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" media="print" onload="this.media=&#39;all&#39;">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap"></noscript>
 <link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/leaflet.css">
-<script src="js/leaflet.js" defer></script>
   <script>
     function googleTranslateElementInit() {
       try {
@@ -91,7 +89,9 @@
         <div class="stp-line" data-line="2"></div>
         <div class="stp" data-step="3"><div class="dot">3</div><small>Payment</small></div>
         <div class="stp-line" data-line="3"></div>
-        <div class="stp" data-step="4"><div class="dot">4</div><small>Confirm</small></div>
+        <div class="stp" data-step="4"><div class="dot">4</div><small>Pay</small></div>
+        <div class="stp-line" data-line="4"></div>
+        <div class="stp" data-step="5"><div class="dot">5</div><small>Confirm</small></div>
       </div>
 
       <div class="ostep on" data-step="1">
@@ -119,8 +119,8 @@
 
       <div class="ostep" data-step="2">
         <div class="panel">
-          <h3><span class="n">2</span> Your details &amp; location</h3>
-          <p class="step-help">Who are we delivering to, and where? Your name and phone are required — the map pin sets the exact delivery fee.</p>
+          <h3><span class="n">2</span> Delivery details</h3>
+          <p class="step-help">Your name, phone and delivery address. Tap the location button and we fill the address for you.</p>
           <div class="field two">
             <div>
               <label for="fName">Full name <span class="req">*</span></label>
@@ -145,26 +145,9 @@
           </div>
           <div class="tip">More address details help us deliver faster.</div>
 
-          <div class="loc-box">
-            <label class="loc-lab">📍 Delivery point <span class="opt">(needed for the exact delivery fee — Continue stays locked until it is set)</span></label>
-            <div class="loc-btns">
-              <button type="button" class="btn btn-ghost" id="locBtn">📍 Use my location</button>
-              <button type="button" class="btn btn-ghost" id="locNet">🌐 My network location</button>
-              <button type="button" class="btn btn-ghost" id="locAi">✨ Find my area automatically</button>
-            </div>
-            <div id="mapBox" class="map-box" aria-label="Delivery point map"></div>
-            <div class="loc-info" id="locInfo"><b>No location selected yet.</b> Tap “Use my location”, drop a pin on the map, or “Find my area automatically” if GPS is off — then Continue unlocks.</div>
-            <details class="loc-manual" id="locManual">
-              <summary>Can't use GPS? Enter the map coordinates yourself</summary>
-              <div class="loc-manual-in">
-                <div class="lm-row">
-                  <div><label for="locLat">Latitude</label><input id="locLat" type="text" inputmode="decimal" autocomplete="off" placeholder="29.2844"></div>
-                  <div><label for="locLng">Longitude</label><input id="locLng" type="text" inputmode="decimal" autocomplete="off" placeholder="47.9656"></div>
-                </div>
-                <button type="button" class="btn btn-ghost btn-sm" id="locApply">Use these coordinates</button>
-                <div class="loc-tip">How to get them: open Google Maps on your phone, long-press your building, then copy the two numbers that appear.</div>
-              </div>
-            </details>
+          <div class="loc-box loc-simple">
+            <button type="button" class="btn btn-pri loc-main" id="locBtn">📍 Use my current location</button>
+            <div class="loc-info" id="locInfo">Tap the button — your area and address will fill automatically.</div>
           </div>
 
           <div class="order-nav">
@@ -177,7 +160,7 @@
       <div class="ostep" data-step="3">
         <div class="panel">
           <h3><span class="n">3</span> Payment method</h3>
-          <p class="step-help">Tap how you want to pay. The next step shows the details and the final summary before you send the order.</p>
+          <p class="step-help">Choose one payment method.</p>
           <div class="pay-opts">
             <div class="pay-opt on" data-pay="cod">
               <span class="tick"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></span>
@@ -195,50 +178,60 @@
 
           <div class="order-nav">
             <button class="btn btn-ghost" id="s3Back">← Back</button>
-            <button class="btn btn-pri" id="s3Next">Review order →</button>
+            <button class="btn btn-pri" id="s3Next">Continue →</button>
           </div>
         </div>
       </div>
 
       <div class="ostep" data-step="4">
         <div class="panel">
-          <h3><span class="n">4</span> Review &amp; submit</h3>
-          <p class="step-help">Everything in one place. Check it once, add the WAMD screenshot if you chose that, then send it to the shop.</p>
-
-          <div class="wamd-box" id="wamdBox" style="display:none">
-            <div style="font-size:13px;font-weight:800;color:#92400e">WAMD PAYMENT DETAILS</div>
+          <h3><span class="n">4</span> <span id="s4Title">Pay with WAMD</span></h3>
+          <p class="step-help" id="s4Help">Pay the total amount below in your WAMD app.</p>
+          <div class="wamd-box" id="wamdBox">
+            <div class="wamd-lab">TOTAL TO PAY</div>
             <div class="amt" id="wamdAmount">0.000 KD</div>
-            <div style="font-size:13px;margin-top:8px;color:#92400e">WAMD account name</div>
-            <div class="num" id="wamdName">—</div>
-            <div style="font-size:13px;margin-top:8px;color:#92400e">WAMD number</div>
-            <div class="num" id="wamdNumber">—</div>
-            <div class="wamd-actions"><span style="font-size:12.5px;color:#92400e">Send exactly the amount shown above, then attach your payment screenshot below.</span></div>
-            <div style="margin-top:14px">
-              <label style="display:block;font-size:13px;font-weight:800;color:#92400e;margin-bottom:6px">Payment screenshot (recommended)</label>
-              <div class="ss-box" id="ssBox">📸 Tap here to upload your payment screenshot<br><small>Shows the shop the payment is done</small></div>
-              <input type="file" id="ssFile" accept="image/*" hidden>
-              <div class="ss-prog" id="ssProg"><i id="ssBar"></i></div>
-              <div class="ss-prev" id="ssPrev"><img id="ssPrevImg" alt="screenshot"><button class="x" id="ssRemove" type="button">✕</button></div>
+            <div class="wamd-rows">
+              <div class="summary-line"><span>Products</span><b id="wSub">—</b></div>
+              <div class="summary-line"><span>Delivery</span><b id="wFee">—</b></div>
+              <div class="summary-line"><span>Total</span><b id="wTotal">—</b></div>
             </div>
+            <div class="wamd-lab" style="margin-top:14px">WAMD ACCOUNT NAME</div>
+            <div class="num" id="wamdName">—</div>
+            <div class="wamd-lab" style="margin-top:10px">WAMD NUMBER</div>
+            <div class="num" id="wamdNumber">—</div>
+            <button type="button" class="btn btn-pri wamd-paynow" id="wamdPayNow">Pay Now</button>
+            <p class="wamd-note">Open your bank / WAMD app, send exactly this total to the number above, then tap “I Have Paid”.</p>
           </div>
-
-          <div style="margin-top:18px;padding-top:14px;border-top:2px dashed #e5e7eb">
-            <div style="font-size:13px;font-weight:800;color:#6b7280;margin-bottom:8px">ORDER SUMMARY</div>
-            <div id="pItems"></div>
-            <div class="tot-row"><span>Subtotal</span><b id="pSub">0.000 KD</b></div>
-            <div class="tot-row"><span>Delivery (<span id="pDist">—</span>)</span><b id="pFee">0.000 KD</b></div>
-            <div class="tot-row big"><span>Total</span><span id="pTotal">0.000 KD</span></div>
+          <div id="codBox" hidden>
+            <div class="cod-total"><span>Total to pay at your door</span><b id="codAmount">0.000 KD</b></div>
+            <div id="codSummary"></div>
           </div>
-
-          <div style="margin-top:14px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:12px;padding:13px">
-            <div class="summary-line"><span>Name</span><b id="rName">—</b></div>
-            <div class="summary-line"><span>Phone</span><b id="rPhone">—</b></div>
-            <div class="summary-line"><span>Location</span><b id="rAddr">—</b></div>
-            <div class="summary-line"><span>Paying by</span><b id="rPay">Cash on Delivery</b></div>
-          </div>
-
           <div class="order-nav">
             <button class="btn btn-ghost" id="s4Back">← Back</button>
+            <button class="btn btn-pri" id="s4Next">I Have Paid →</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ostep" data-step="5">
+        <div class="panel">
+          <h3><span class="n">5</span> Confirm your payment</h3>
+          <p class="step-help">Attach your WAMD payment screenshot and enter the transfer ID. Then submit your order.</p>
+          <label class="proof-lab">Payment screenshot <span class="req">*</span></label>
+          <div class="ss-box" id="ssBox">📸 Tap here to attach screenshot<br><small>Required for WAMD orders</small></div>
+          <input type="file" id="ssFile" accept="image/*" hidden>
+          <div class="ss-prog" id="ssProg"><i id="ssBar"></i></div>
+          <div class="ss-prev" id="ssPrev"><img id="ssPrevImg" alt="screenshot"><button class="x" id="ssRemove" type="button">✕</button></div>
+          <div class="field" style="margin-top:16px">
+            <label for="fTransferId">Transfer ID <span class="req">*</span></label>
+            <input id="fTransferId" type="text" maxlength="64" autocomplete="off" placeholder="e.g. WAMD transfer / reference ID">
+          </div>
+          <div class="proof-summary">
+            <div class="summary-line"><span>Total paid</span><b id="proofTotal">—</b></div>
+            <div class="summary-line"><span>Deliver to</span><b id="proofAddr">—</b></div>
+          </div>
+          <div class="order-nav">
+            <button class="btn btn-ghost" id="s5Back">← Back</button>
             <button class="btn btn-pri" id="btnSubmit">✅ Submit Order</button>
             <span id="submitLive" role="status" aria-live="polite"></span>
           </div>

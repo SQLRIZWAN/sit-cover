@@ -8,6 +8,7 @@
     customer: { name: '', phone: '', address: '', lat: null, lng: null },
     distance: null,
     payment: 'cod',
+    transferId: '',
     ss: null,
     done: false,
     buyerLoaded: false
@@ -163,7 +164,7 @@
     });
     if (n === 1) renderCart();
     if (n === 2) { renderDetails(); }
-    if (n === 4) renderPayment();
+    if (n === 4 || n === 5) renderPayment();
     // Move keyboard/screen-reader focus to the new step heading so assistive
     // technology announces the change instead of staying on the old button.
     var head = document.querySelector('.ostep[data-step="' + n + '"] h3, .ostep[data-step="' + n + '"] h2');
@@ -292,7 +293,6 @@
     loadBuyer();
     fillFromProfile();
     updateLocInfo();
-    initMap();
   }
 
   function addressFromForm() {
@@ -309,15 +309,12 @@
     var box = el('locInfo');
     if (!box) return;
     if (S.customer.lat == null) {
-      box.innerHTML = '<b>No location selected yet.</b> Tap “Use my location”, or drop a pin on the map, so we can calculate the distance and the exact delivery fee automatically.';
+      box.textContent = 'Tap the button — your area and address will fill automatically.';
       return;
     }
     var d = S.distance != null ? S.distance.toFixed(1) + ' km' : '—';
-    var extra = '';
-    if (S.geoName) extra += '<br>🧭 ' + App.esc(String(S.geoName).split(',').slice(0, 3).join(','));
-    if (S.geoApprox) extra += '<br>⚠️ Approximate (city level from your network) — drag the pin to your building for the right fee.';
-    box.innerHTML = '📍 <b>' + d + '</b> from the shop • Estimated delivery: <b>' + App.fmtKD(feeNow()) + '</b>' + extra +
-      (S.distance != null && S.distance > 50 ? '<br>⚠️ This looks beyond 50 km — please call the shop to confirm.' : '');
+    box.innerHTML = '✅ Location set — <b>' + App.esc(S.customer.address || 'address filled') + '</b><br>' +
+      d + ' from the shop • Delivery: <b>' + App.fmtKD(feeNow()) + '</b>';
   }
 
   function mapFallback(msg) {
@@ -383,7 +380,7 @@
     if (geoBusy || Date.now() - geoLast < 1200) return;
     geoBusy = true;
     geoLast = Date.now();
-    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=en&lat=' +
+    var url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=en&lat=' +
       encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lng);
     fetch(url, { headers: { 'Accept': 'application/json' }, mode: 'cors' })
       .then(function (r) { return r && r.ok ? r.json() : null; })
@@ -391,7 +388,16 @@
         geoBusy = false;
         if (!j || !j.display_name) return;
         S.geoName = String(j.display_name);
+        var a = j.address || {};
+        var area = a.suburb || a.neighbourhood || a.city_district || a.town || a.city || a.village || '';
+        var street = a.road || '';
+        var building = [a.house_number, a.building].filter(Boolean).join(' ');
+        if (area && el('fArea')) el('fArea').value = area;
+        if (street && el('fStreet')) el('fStreet').value = street;
+        if (building && el('fBuilding') && !el('fBuilding').value.trim()) el('fBuilding').value = building;
+        S.customer.address = addressFromForm() || String(j.display_name).split(',').slice(0, 4).join(', ');
         updateLocInfo();
+        App.toast('Address filled automatically ✓', 'ok');
       })
       .catch(function () { geoBusy = false; });
   }
@@ -506,9 +512,7 @@
   function locNote(msg) {
     var box = el('locInfo');
     if (!box) return;
-    box.classList.add('warn');
-    box.innerHTML = '<b>📍 Location unavailable.</b> ' + App.esc(msg) +
-      '<br>Set your delivery point (GPS, network, pin or coordinates) to continue — that locks the exact delivery fee.';
+    box.innerHTML = '<b>📍 Location unavailable.</b> ' + App.esc(msg);
   }
 
   function useMyLoc() {
@@ -518,7 +522,6 @@
 
     if (!navigator.geolocation) {
       locNote('This device does not support GPS.');
-      openManual();
       return;
     }
 
@@ -528,11 +531,11 @@
 
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Locating…'; }
     navigator.geolocation.getCurrentPosition(function (pos) {
-      if (btn) { btn.disabled = false; btn.textContent = '📍 Use my location'; }
+      if (btn) { btn.disabled = false; btn.textContent = '📍 Use my current location'; }
       setLoc(pos.coords.latitude, pos.coords.longitude, null, true);
       App.toast('Location found ✓', 'ok');
     }, function (err) {
-      if (btn) { btn.disabled = false; btn.textContent = '📍 Use my location'; }
+      if (btn) { btn.disabled = false; btn.textContent = '📍 Use my current location'; }
       var code = err && err.code;
       var msg;
       if (insecure) {
@@ -547,12 +550,8 @@
       } else {
         msg = 'the phone did not return a location.';
       }
-      locNote(msg);
-      openManual();
-      App.toast('Location unavailable — see the box above');
-      // GPS failed — fall back to AI so the customer is not stuck: try to
-      // place the address they already typed and lock the delivery point.
-      aiLocate(true);
+      locNote(msg + ' You can still type your area and address above.');
+      App.toast('Location unavailable — type your address above');
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   }
 
@@ -615,37 +614,34 @@
     var sub = subtotal();
     var fee = feeNow();
     var total = sub + fee;
-
-    el('pItems').innerHTML = sel.map(function (x) {
-      return '<div class="summary-line"><span>' + App.esc(x.name) + ' × ' + (x.qty || 1) + '</span>' +
-        '<b>' + App.fmtKD(App.linePrice(x) * (x.qty || 1)) + '</b></div>';
-    }).join('');
-    el('pSub').textContent = App.fmtKD(sub);
-    el('pDist').textContent = S.distance != null ? S.distance.toFixed(1) + ' km' : 'flat rate';
-    el('pFee').textContent = App.fmtKD(fee);
-    el('pTotal').textContent = App.fmtKD(total);
-
-    el('rName').textContent = S.customer.name;
-    el('rPhone').textContent = S.customer.phone;
-    el('rAddr').textContent = S.customer.address || (S.customer.lat != null ? 'GPS: ' + S.customer.lat.toFixed(5) + ', ' + S.customer.lng.toFixed(5) : 'Not set');
-    var rPay = el('rPay');
-    if (rPay) rPay.textContent = S.payment === 'wamd' ? 'WAMD (prepaid)' : 'Cash on Delivery';
-
     var cfg = App.cfg();
-    el('wamdName').textContent = cfg.wamdName || cfg.shopName || 'Shop account';
-    el('wamdNumber').textContent = cfg.wamdNumber || cfg.ownerPhone || '—';
-    el('wamdAmount').textContent = App.fmtKD(total);
-
-    setPay(S.payment, true);
-    var ssBox = el('ssBox');
-    if (ssBox && ssBox.previousElementSibling) {
-      ssBox.previousElementSibling.textContent = 'Payment screenshot (required *)';
+    var wamd = S.payment === 'wamd';
+    if (el('s4Title')) el('s4Title').textContent = wamd ? 'Pay with WAMD' : 'Confirm your order';
+    if (el('s4Help')) el('s4Help').textContent = wamd
+      ? 'Pay the total amount below in your WAMD app.'
+      : 'Check your order once. Pay cash when it arrives at your door.';
+    if (el('wamdBox')) el('wamdBox').style.display = wamd ? 'block' : 'none';
+    if (el('codBox')) el('codBox').hidden = wamd;
+    if (el('s4Next')) el('s4Next').textContent = wamd ? 'I Have Paid →' : '✅ Place Order';
+    if (el('wamdAmount')) el('wamdAmount').textContent = App.fmtKD(total);
+    if (el('wSub')) el('wSub').textContent = App.fmtKD(sub);
+    if (el('wFee')) el('wFee').textContent = App.fmtKD(fee);
+    if (el('wTotal')) el('wTotal').textContent = App.fmtKD(total);
+    if (el('wamdName')) el('wamdName').textContent = cfg.wamdName || cfg.shopName || 'Shop account';
+    if (el('wamdNumber')) el('wamdNumber').textContent = cfg.wamdNumber || cfg.ownerPhone || '—';
+    if (el('codAmount')) el('codAmount').textContent = App.fmtKD(total);
+    if (el('codSummary')) {
+      el('codSummary').innerHTML =
+        sel.map(function (x) {
+          return '<div class="summary-line"><span>' + App.esc(x.name) + ' × ' + (x.qty || 1) + '</span><b>' +
+            App.fmtKD(App.linePrice(x) * (x.qty || 1)) + '</b></div>';
+        }).join('') +
+        '<div class="summary-line"><span>Delivery</span><b>' + App.fmtKD(fee) + '</b></div>' +
+        '<div class="summary-line"><span>Deliver to</span><b>' + App.esc(S.customer.address || '—') + '</b></div>';
     }
-    if (ssBox) {
-      var ssSmall = ssBox.querySelector('small');
-      if (ssSmall) ssSmall.textContent = 'WAMD order screenshot ke baghair submit nahi hoga';
-    }
-    if (S.ss && S.ss.url) {
+    if (el('proofTotal')) el('proofTotal').textContent = App.fmtKD(total);
+    if (el('proofAddr')) el('proofAddr').textContent = S.customer.address || '—';
+    if (S.ss && S.ss.url && el('ssPrev')) {
       el('ssPrev').classList.add('on');
       el('ssPrevImg').src = S.ss.url;
     }
@@ -660,7 +656,7 @@
     if (w) w.style.display = method === 'wamd' ? 'block' : 'none';
 
     if (method === 'wamd' && !silent) {
-      App.toast('WAMD details par pay karke screenshot lazmi attach karo — bina screenshot order submit nahi hoga');
+      App.toast('Next page par WAMD details aur total dikhega');
     }
   }
 
@@ -810,7 +806,7 @@
   }
 
   function doSubmit() {
-    var btn = el('btnSubmit');
+    var btn = S.payment === 'wamd' ? el('btnSubmit') : el('s4Next');
     if (!signedIn()) {
       applyGate();
       App.toast('Please sign in with Google to place your order', 'err');
@@ -836,10 +832,17 @@
       goStep(2);
       return;
     }
+    S.transferId = el('fTransferId') ? el('fTransferId').value.trim() : S.transferId;
+    if (S.payment === 'wamd' && !S.transferId) {
+      App.toast('Please enter your WAMD transfer ID', 'err');
+      goStep(5);
+      if (el('fTransferId')) el('fTransferId').focus();
+      return;
+    }
     if (S.payment === 'wamd' && !(S.ss && typeof S.ss.url === 'string' &&
         (/^data:image\//i.test(S.ss.url) || /^https:\/\//i.test(S.ss.url)))) {
       App.toast('WAMD payment ka screenshot lazmi hai — pehle screenshot attach karo, phir order submit hoga', 'err');
-      goStep(4);
+      goStep(5);
       var ssBox = el('ssBox');
       if (ssBox) {
         try { ssBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
@@ -889,6 +892,7 @@
       email: me.email || '',
       uname: me.name || S.customer.name || '',
       paymentScreenshot: S.ss ? { inline: 1 } : null,
+      paymentTransferId: S.payment === 'wamd' ? S.transferId : '',
       status: 'new',
       whatsappSent: false,
       createdAt: firebase.database.ServerValue.TIMESTAMP
@@ -1006,6 +1010,7 @@
         '<div class="summary-line"><span>Address</span><b>' + App.esc(c.address || '—') + '</b></div>' +
         '<div class="summary-line"><span>Payment</span><b>' +
           (order.paymentMethod === 'wamd' ? '📲 WAMD' : '💵 Cash on Delivery') + '</b></div>' +
+        (order.paymentTransferId ? '<div class="summary-line"><span>Transfer ID</span><b>' + App.esc(order.paymentTransferId) + '</b></div>' : '') +
         '<div class="summary-line"><span>Screenshot</span><b>' +
           (order.paymentScreenshot ? '<span class="ok-t">📸 uploaded ✓</span>' : '<span class="muted-t">not needed</span>') +
         '</b></div>' +
@@ -1171,51 +1176,11 @@
 
     var locBtn = el('locBtn');
     if (locBtn) locBtn.addEventListener('click', useMyLoc);
-    var locAi = el('locAi');
-    if (locAi) locAi.addEventListener('click', function () { aiLocate(false); });
-    var locNet = el('locNet');
-    if (locNet) locNet.addEventListener('click', netLocate);
-    var locApply = el('locApply');
-    if (locApply) locApply.addEventListener('click', function () {
-      var la = parseFloat(String(el('locLat') && el('locLat').value || '').replace(/[^\d.\-]/g, ''));
-      var ln = parseFloat(String(el('locLng') && el('locLng').value || '').replace(/[^\d.\-]/g, ''));
-      if (!isFinite(la) || !isFinite(ln) || Math.abs(la) > 90 || Math.abs(ln) > 180) {
-        App.toast('Enter valid coordinates, e.g. 29.2844 and 47.9656', 'err');
-        return;
-      }
-      var box = el('locInfo');
-      if (box) box.classList.remove('warn');
-      setLoc(la, ln, null, true);
-      App.toast('Delivery point saved ✓', 'ok');
-    });
-    // On plain http the browser will refuse GPS every time — say so up front
-    // instead of making the customer tap a button that can only fail.
-    if (!window.isSecureContext && navigator.geolocation) {
-      var box0 = el('locInfo');
-      if (box0) {
-        box0.classList.add('warn');
-        box0.innerHTML = '<b>📍 GPS is off on this link.</b> Phones only give location on https, so open the shop as ' +
-          '<b>https://shop.fixfit.store</b> and this button will work. Until then tap “Can\'t use GPS?” below — ' +
-          'entering the map coordinates works fine and gives the exact delivery fee.';
-      }
-    }
 
     var s2n = el('s2Next');
     if (s2n) s2n.addEventListener('click', function () {
       if (!validateStep2()) return;
-      // Continue stays locked until a delivery point (lat/lng) is set. If the
-      // customer has not used GPS, try to lock it from the typed address via
-      // AI first; only move on once the location is actually fixed.
-      if (S.customer.lat != null && S.customer.lng != null) { goStep(3); return; }
-      s2n.disabled = true;
-      var was = s2n.textContent;
-      s2n.textContent = '⏳ Finding your area…';
-      aiLocate(false).then(function (ok) {
-        s2n.disabled = false;
-        s2n.textContent = was;
-        if (ok && S.customer.lat != null && S.customer.lng != null) goStep(3);
-        else App.toast('Set your delivery point to continue (GPS or coordinates)', 'err');
-      });
+      goStep(3);
     });
     var s2b = el('s2Back');
     if (s2b) s2b.addEventListener('click', function () { goStep(1); });
@@ -1233,6 +1198,26 @@
     if (s3n) s3n.addEventListener('click', function () { goStep(4); });
     var s4b = el('s4Back');
     if (s4b) s4b.addEventListener('click', function () { goStep(3); });
+    var s4n = el('s4Next');
+    if (s4n) s4n.addEventListener('click', function () {
+      if (S.payment === 'wamd') goStep(5);
+      else doSubmit();
+    });
+    var s5b = el('s5Back');
+    if (s5b) s5b.addEventListener('click', function () { goStep(4); });
+    var payNow = el('wamdPayNow');
+    if (payNow) payNow.addEventListener('click', function () {
+      var num = el('wamdNumber') ? el('wamdNumber').textContent.trim() : '';
+      var amt = el('wamdAmount') ? el('wamdAmount').textContent.trim() : '';
+      var txt = num + '  ' + amt;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function () {
+          App.toast('WAMD number and amount copied ✓ — paste in your bank app', 'ok');
+        }).catch(function () { App.toast('Send ' + amt + ' to ' + num); });
+      } else {
+        App.toast('Send ' + amt + ' to ' + num);
+      }
+    });
 
     var ssBox = el('ssBox'), ssFile = el('ssFile');
     if (ssBox && ssFile) {
@@ -1257,7 +1242,7 @@
     // WAMD account name / number live in the database — re-render the payment
     // step whenever the admin changes them.
     App.on('config', function () {
-      if (S.step === 4) renderPayment();
+      if (S.step === 4 || S.step === 5) renderPayment();
     });
 
     var gBtn = el('lgGoogle');
