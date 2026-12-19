@@ -1,7 +1,7 @@
 /* Sit Cover shell — network first, cache as an offline fallback.
    Never cache cross-origin calls (fonts, Firebase, Gemini).
    Bump CACHE whenever a release must invalidate old offline copies. */
-var CACHE = 'sit-cover-v6';
+var CACHE = 'sit-cover-v7';
 var SHELL = [
   './',
   './index.html', './order.html', './order', './product', './profile', './product.html', './profile.html',
@@ -20,7 +20,13 @@ self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
       // Each entry separately: one missing file must not fail the install.
-      return Promise.all(SHELL.map(function (u) { return c.add(u).catch(function () {}); }));
+      return Promise.all(SHELL.map(function (u) {
+        // Khali (0-byte) response cache mat karo — kharab deploy ka khali
+        // HTML cache ho jaye to white screen chipak jati hai.
+        return fetch(u).then(function (res) {
+          if (res && res.ok && res.headers.get('content-length') !== '0') return c.put(u, res);
+        }).catch(function () {});
+      }));
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -49,7 +55,7 @@ self.addEventListener('fetch', function (e) {
 
   e.respondWith(
     fetch(req).then(function (res) {
-      if (res && res.ok && res.type === 'basic') {
+      if (res && res.ok && res.type === 'basic' && res.headers.get('content-length') !== '0') {
         var copy = res.clone();
         caches.open(CACHE).then(function (c) { c.put(req, copy); });
       }

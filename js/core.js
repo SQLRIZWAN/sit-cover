@@ -1889,6 +1889,9 @@
   };
 
   App.boot = function () {
+    // Preloader sab se pehle: baaki kisi step mein error aaye to bhi
+    // safed splash screen par page atka na rahe.
+    try { initPreloader(); } catch (e) { console.error('preloader', e); }
     var h = $('#siteHeader');
     if (h) {
       h.innerHTML = headerHTML();
@@ -1900,14 +1903,13 @@
 
     try { applyConfigUI(); } catch (e) { console.error('configUI', e); }
     try { App.applySEO(); } catch (e) { console.error('seo', e); }
-    initDrawer();
-    initHomeTopbar();
-    initTranslate();
-    initPreloader();
-    App.bindImgFallback();
-    App.Cart.repair();
-    App.updateCartBadge();
-    paintAuth(App.state.auth);
+    try { initDrawer(); } catch (e) { console.error('drawer', e); }
+    try { initHomeTopbar(); } catch (e) { console.error('topbar', e); }
+    try { initTranslate(); } catch (e) { console.error('translate', e); }
+    try { App.bindImgFallback(); } catch (e) { console.error('imgFallback', e); }
+    try { App.Cart.repair(); } catch (e) { console.error('cartRepair', e); }
+    try { App.updateCartBadge(); } catch (e) { console.error('cartBadge', e); }
+    try { paintAuth(App.state.auth); } catch (e) { console.error('paintAuth', e); }
     App.on('auth', paintAuth);
     App.on('auth', function () {
       rekeyCart();
@@ -1918,13 +1920,13 @@
         fire('myOrders');
       }
     });
-    loadFirebase();
+    try { loadFirebase(); } catch (e) { console.error('firebase', e); showOffline('Firebase load nahi hua — internet check karke retry karo.', true); }
 
     App.on('products', function () { App.Cart.repair(); App.Cart.syncPrices(); App.updateCartBadge(); });
     App.on('config', function () { App.applyBranding(); });
     App.on('fbReady', function () { syncMyOrders(); if (App.currentUid()) App.Cart.pullFromCloud(); });
     App.on('fbauth', syncMyOrders);
-    initPWA();
+    try { initPWA(); } catch (e) { console.error('pwa', e); }
   };
 
   if (document.readyState === 'loading') {
