@@ -26,7 +26,7 @@
     return !!(window.AppAuth && AppAuth.profile && AppAuth.profile());
   }
 
-  function renderGateSummary() {
+  function renderGateSummary() { try { saveDraft(); } catch (e) {}
     var box = el('gateSummary'); if (!box) return;
     try {
       var items = App.Cart.list();
@@ -537,7 +537,7 @@
       var msg;
       if (insecure) {
         msg = 'this page is open on a non-secure (http) link, and phones only give GPS on https. ' +
-          'Once the shop is opened as https://fixandfit.store the button will work.';
+          'Once the shop is opened as https://shop.fixfit.store the button will work.';
       } else if (code === 1) {
         msg = 'you blocked location for this site. Tap the padlock in the address bar, allow Location, then try again.';
       } else if (code === 2) {
@@ -1195,7 +1195,7 @@
       if (box0) {
         box0.classList.add('warn');
         box0.innerHTML = '<b>📍 GPS is off on this link.</b> Phones only give location on https, so open the shop as ' +
-          '<b>https://fixandfit.store</b> and this button will work. Until then tap “Can\'t use GPS?” below — ' +
+          '<b>https://shop.fixfit.store</b> and this button will work. Until then tap “Can\'t use GPS?” below — ' +
           'entering the map coordinates works fine and gives the exact delivery fee.';
       }
     }
