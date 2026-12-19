@@ -101,21 +101,74 @@
     }
   }
 
-  function authorizeUrl(returnTo) {
-    var to = absoluteUrl(returnTo);
-    return SUPA.url + '/auth/v1/authorize?provider=google' +
-      '&redirect_to=' + encodeURIComponent(to) +
-      '&client_id=' + encodeURIComponent(SUPA.clientId);
+  function authorizeUrl(returnTo) { return absoluteUrl(returnTo); }
+
+  function waitForFirebaseAuth(cb, tries) {
+    tries = tries || 0;
+    if (window.firebase && firebase.auth && firebase.apps && firebase.apps.length) { cb(firebase.auth()); return; }
+    if (tries > 60) { AppAuth.notify('Login load nahi hua, page refresh karke phir try karo.', 'err'); return; }
+    setTimeout(function () { waitForFirebaseAuth(cb, tries + 1); }, 250);
   }
 
+  function saveGoogleUser(user) {
+    if (!user) return;
+    var u = {
+      uid: user.uid,
+      email: user.email || '',
+      name: user.displayName || user.email || '',
+      photo: user.photoURL || '',
+      provider: 'google'
+    };
+    var prev = readProfile();
+    var prof = (prev && prev.uid === u.uid) ? prev : null;
+    var seen = parseJSON(safeGet(CKEY)) || {};
+    var first = !seen[u.uid];
+    writeSession({
+      uid: u.uid, email: u.email,
+      name: (prof && prof.name) || u.name,
+      photo: (prof && prof.photo) || u.photo,
+      gphoto: u.photo, provider: 'google',
+      at: Date.now(), exp: Date.now() + SESSION_DAYS * 864e5
+    });
+    if (!prof) safeSet(PKEY, JSON.stringify({ uid: u.uid, name: u.name, photo: u.photo, phone: '', info: '' }));
+    else if (!prof.photo && u.photo) { prof.photo = u.photo; safeSet(PKEY, JSON.stringify(prof)); }
+    App.state.auth = readSession();
+    App.fire('auth');
+    if (App.DB) publish(App.state.auth, first);
+    else pendingPublish = { user: App.state.auth, first: first };
+  }
+
+  // Google login seedha Firebase Auth se hai (Supabase project band/paused
+  // hone par login ruk jata tha). Provider sit-cover project mein on hai.
   function signIn(returnTo) {
-    location.href = authorizeUrl(returnTo);
+    try { sessionStorage.setItem('sc_login_return', absoluteUrl(returnTo)); } catch (e) {}
+    waitForFirebaseAuth(function (auth) {
+      var provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      auth.signInWithPopup(provider).then(function (cred) {
+        saveGoogleUser(cred && cred.user);
+        AppAuth.notify('Google login ho gaya.');
+      }).catch(function (err) {
+        var code = (err && err.code) || '';
+        if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request' || code === 'auth/operation-not-supported-in-this-environment') {
+          auth.signInWithRedirect(provider);
+          return;
+        }
+        AppAuth.notify(friendlyError({ code: code, message: err && err.message }), 'err');
+      });
+    });
   }
 
   function signOut() {
     safeDel(SKEY);
     App.state.auth = null;
     App.fire('auth');
+    waitForFirebaseAuth(function (auth) {
+      auth.signOut().then(function () {
+        // Guest ke liye wapas anonymous session, taake cart/order chalta rahe.
+        auth.signInAnonymously().catch(function () {});
+      }).catch(function () {});
+    });
     AppAuth.notify('You are signed out.');
   }
 
@@ -350,6 +403,16 @@
   AppAuth.notify = function (msg, kind) { App.toast(msg, kind || 'ok'); };
 
   consumeCallback();
+  waitForFirebaseAuth(function (auth) {
+    auth.getRedirectResult().then(function (cred) {
+      if (cred && cred.user) saveGoogleUser(cred.user);
+    }).catch(function (err) {
+      if (err && err.code) AppAuth.notify(friendlyError({ code: err.code, message: err.message }), 'err');
+    });
+    auth.onAuthStateChanged(function (user) {
+      if (user && !user.isAnonymous) saveGoogleUser(user);
+    });
+  });
 
   App.state.auth = readSession();
   window.AppAuth = AppAuth;
