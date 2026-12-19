@@ -37,6 +37,13 @@
     Array.prototype.forEach.call(bar.querySelectorAll('.tab'), function (btn) {
       btn.addEventListener('click', function () {
         currentCat = btn.getAttribute('data-cat');
+        // Picking a category leaves search mode, so the tab the customer
+        // tapped is exactly the list they see.
+        if (query) {
+          query = '';
+          var s = document.getElementById('productSearch');
+          if (s) s.value = '';
+        }
         renderTabs();
         renderGrid();
         syncUrl();
@@ -76,6 +83,40 @@
     '</a>';
   }
 
+  // Search runs over the WHOLE catalog (name + category + description),
+  // never just the open tab / the 30 home items. Every typed word must
+  // match somewhere; name hits rank above category/description hits.
+  function searchList(all) {
+    var words = query.split(/\s+/).filter(Boolean);
+    var scored = [];
+    all.forEach(function (p) {
+      var name = String(p.name || '').toLowerCase();
+      var cat = catName(p.categoryId).toLowerCase();
+      var desc = String(p.description || '').toLowerCase();
+      var hay = name + ' ' + cat + ' ' + desc;
+      var score = 0;
+      for (var i = 0; i < words.length; i++) {
+        if (hay.indexOf(words[i]) < 0) return;
+        if (name.indexOf(words[i]) === 0) score += 5;
+        else if (name.indexOf(words[i]) > -1) score += 3;
+        else if (cat.indexOf(words[i]) > -1) score += 2;
+        else score += 1;
+      }
+      if (name.indexOf(query) > -1) score += 4;
+      scored.push({ p: p, score: score });
+    });
+    scored.sort(function (a, b) { return b.score - a.score; });
+    return scored.map(function (x) { return x.p; });
+  }
+
+  function updateHead(count) {
+    var h = document.querySelector('.sect-head h2');
+    if (!h) return;
+    h.textContent = query
+      ? count + (count === 1 ? ' result' : ' results') + ' for \u201C' + query + '\u201D'
+      : 'Our Products';
+  }
+
   function renderGrid() {
     var grid = document.getElementById('productGrid');
     if (!grid) return;
@@ -87,7 +128,9 @@
 
     var all = App.prodList();
     var list;
-    if (currentCat === 'home') {
+    if (query) {
+      list = searchList(all);
+    } else if (currentCat === 'home') {
       // Home uses a round-robin catalogue: one item from every category,
       // then the second item from every category, and so on (up to 30).
       var groups = {};
@@ -111,10 +154,13 @@
     } else {
       list = all.filter(function (p) { return p.categoryId === currentCat; });
     }
-    if (query) list = list.filter(function (p) { return String(p.name || '').toLowerCase().indexOf(query) > -1 || String(p.description || '').toLowerCase().indexOf(query) > -1; });
+    updateHead(list.length);
 
     if (!list.length) {
-      if (!all.length) {
+      if (query) {
+        grid.innerHTML = '<div class="empty"><div class="big">🔍</div><b>No product found for \u201C' + App.esc(query) + '\u201D</b>' +
+          'Try a shorter word, or send a photo to our assistant and it will find the closest match.</div>';
+      } else if (!all.length) {
         grid.innerHTML = '<div class="empty"><div class="big">🛍️</div><b>No products yet</b>' +
           'New items will appear here as soon as they are added from the admin panel.</div>';
       } else {
@@ -137,7 +183,12 @@
   currentCat = paramCat();
 
   var search = document.getElementById('productSearch');
-  if (search) search.addEventListener('input', function () { query = search.value.trim().toLowerCase(); renderGrid(); });
+  if (search) {
+    search.addEventListener('input', function () { query = search.value.trim().toLowerCase(); renderGrid(); });
+    search.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && search.value) { search.value = ''; query = ''; renderGrid(); }
+    });
+  }
 
   App.on('categories', function () { renderTabs(); });
   App.on('products', function () { renderTabs(); renderGrid(); });
