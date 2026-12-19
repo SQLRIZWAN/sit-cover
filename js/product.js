@@ -4,6 +4,7 @@
   var pid = null;
   try { pid = new URLSearchParams(location.search).get('id'); } catch (e) {}
   var mediaIdx = 0;
+  var qty = 1;
   var mediaCache = {};
   var mediaAsked = {};
   var root = document.getElementById('pdRoot');
@@ -60,6 +61,29 @@
     }).join('') + '</div>';
   }
 
+  function relatedHTML(p) {
+    var rel = App.prodList().filter(function (x) {
+      return x.id !== p.id && x.categoryId && x.categoryId === p.categoryId;
+    }).slice(0, 4);
+    if (!rel.length) return '';
+    return '<section class="pd-related"><h2>You may also like</h2><div class="grid">' +
+      rel.map(function (x) {
+        var m = App.firstMedia(x);
+        var thumb = m ? App.mediaThumb(m, 400) : '';
+        var d = App.discountOf(x);
+        return '<a class="p-card" href="product.html?id=' + encodeURIComponent(x.id) + '">' +
+          (d ? '<span class="badge off">-' + d.pct + '%</span>' : '') +
+          '<div class="p-media">' + (thumb
+            ? '<img src="' + App.esc(thumb) + '" alt="' + App.esc(x.name) + '" loading="lazy" decoding="async">'
+            : '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:34px;">🛍️</div>') +
+          '</div><div class="p-body">' +
+            '<div class="p-cat">' + App.esc(catName(x.categoryId) || 'Product') + '</div>' +
+            '<div class="p-name">' + App.esc(x.name) + '</div>' +
+            '<div class="p-price">' + App.priceHTML(x) + '</div>' +
+          '</div></a>';
+      }).join('') + '</div></section>';
+  }
+
   function render() {
     if (!root) return;
 
@@ -107,6 +131,14 @@
           '</div>' +
           '<div class="pd-price">' + App.priceHTML(p) + '</div>' +
           '<div class="pd-desc"><h3>Details</h3>' + App.esc(p.description || 'Contact the shop for more details about this product.') + '</div>' +
+          '<div class="pd-qty" aria-label="Quantity">' +
+            '<span>Quantity</span>' +
+            '<div class="pd-qty-ctl">' +
+              '<button type="button" data-q="-1" aria-label="One less"' + (qty <= 1 ? ' disabled' : '') + '>−</button>' +
+              '<b>' + qty + '</b>' +
+              '<button type="button" data-q="1" aria-label="One more">+</button>' +
+            '</div>' +
+          '</div>' +
           '<div class="pd-actions">' +
             '<a class="btn btn-ghost act-home" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.2 12 4l9 7.2V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg> Home</a>' +
             '<button class="btn btn-pri act-buy" id="btnOrder"' + (out ? ' disabled' : '') + '>⚡ Buy Now</button>' +
@@ -114,7 +146,7 @@
           '</div>' +
           (out ? '<p style="margin-top:10px;font-size:13px;color:#dc2626;font-weight:700">This item is currently out of stock — ask our AI assistant for similar products.</p>' : '') +
         '</div>' +
-      '</div>';
+      '</div>' + relatedHTML(p);
 
     Array.prototype.forEach.call(root.querySelectorAll('.pd-thumb'), function (b) {
       b.addEventListener('click', function () {
@@ -123,16 +155,26 @@
       });
     });
 
+    Array.prototype.forEach.call(root.querySelectorAll('[data-q]'), function (b) {
+      b.addEventListener('click', function () {
+        var max = (p.stockQty != null && Number(p.stockQty) > 0) ? Number(p.stockQty) : 99;
+        qty = Math.max(1, Math.min(max, 99, qty + Number(b.getAttribute('data-q'))));
+        render();
+      });
+    });
+
     var bo = document.getElementById('btnOrder');
     if (bo) bo.addEventListener('click', function () {
-      if (!App.Cart.add(p, 1)) return;
-      App.toast('Added to your basket ✓', 'ok');
-      setTimeout(function () { location.href = 'order.html'; }, 350);
+      // Buy Now checks out THIS item only — old basket items must not
+      // silently ride along to the order page.
+      var ok = App.Cart.reset ? App.Cart.reset(p, qty) : App.Cart.add(p, qty);
+      if (!ok) return;
+      setTimeout(function () { location.href = 'order.html'; }, 250);
     });
 
     var ba = document.getElementById('btnAdd');
     if (ba) ba.addEventListener('click', function () {
-      if (!App.Cart.add(p, 1)) return;
+      if (!App.Cart.add(p, qty)) return;
       App.toast('Added to your basket ✓', 'ok');
     });
 
