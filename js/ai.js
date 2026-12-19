@@ -774,11 +774,15 @@
           encodeURIComponent(model) + ':generateContent';
         headers = { 'Content-Type': 'application/json', 'x-goog-api-key': key };
       }
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 30000) : null;
       return fetch(url, {
         method: 'POST',
         headers: headers,
-        body: JSON.stringify(payload)
-      }).then(function (r) {
+        body: JSON.stringify(payload),
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) { if (timer) clearTimeout(timer); return r; },
+              function (e) { if (timer) clearTimeout(timer); throw e; }).then(function (r) {
         return r.text().then(function (t) {
           if (!r.ok) {
             var err = new Error(model + ' HTTP ' + r.status);
