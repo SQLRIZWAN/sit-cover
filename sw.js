@@ -1,16 +1,18 @@
 /* Sit Cover shell — network first, cache as an offline fallback.
    Never cache cross-origin calls (fonts, Firebase, Gemini).
    Bump CACHE whenever a release must invalidate old offline copies. */
-var CACHE = 'sit-cover-v9';
+var CACHE = 'sit-cover-v10';
 var SHELL = [
   './',
-  './index.html', './order.html', './order', './product', './profile', './product.html', './profile.html',
+  './index', './about', './privacy', './product', './profile', './myorders',
+  './order', './report', './wamd',
+  './index.html', './order.html', './product.html', './profile.html',
   './myorders.html', './privacy.html', './about.html', './report.html', './wamd.html',
-  './css/style.css', './css/leaflet.css',
-  './js/config.js', './js/core.js', './js/auth.js', './js/ai.js', './js/home.js',
-  './js/order.js', './js/product.js', './js/profile.js', './js/myorders.js',
-  './js/leaflet.js',
-  './js/report.js', './js/wamd.js',
+  './css/style.css?v=10', './css/leaflet.css?v=10',
+  './js/config.js?v=10', './js/core.js?v=10', './js/auth.js?v=10', './js/ai.js?v=10',
+  './js/home.js?v=10', './js/order.js?v=10', './js/product.js?v=10',
+  './js/profile.js?v=10', './js/myorders.js?v=10', './js/leaflet.js?v=10',
+  './js/report.js?v=10', './js/wamd.js?v=10',
   './manifest.webmanifest',
   './assets/icon-192.png', './assets/icon-512.png', './assets/icon-maskable-512.png',
   './assets/shop-logo.webp', './assets/shop-banner.webp', './assets/logo.svg'
@@ -21,8 +23,8 @@ self.addEventListener('install', function (e) {
     caches.open(CACHE).then(function (c) {
       // Each entry separately: one missing file must not fail the install.
       return Promise.all(SHELL.map(function (u) {
-        // Khali (0-byte) response cache mat karo — kharab deploy ka khali
-        // HTML cache ho jaye to white screen chipak jati hai.
+        // Never cache an empty (0-byte) response — a bad deploy's empty
+        // HTML in cache would pin a white screen on the customer.
         return fetch(u,{cache:'no-store'}).then(function (res) {
           if (res && res.ok && res.headers.get('content-length') !== '0') return c.put(u, res);
         }).catch(function () {});

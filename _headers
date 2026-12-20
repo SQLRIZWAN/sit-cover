@@ -1,10 +1,30 @@
-/*.html
+/
+  Cache-Control: no-store
+/index
+  Cache-Control: no-store
+/about
+  Cache-Control: no-store
+/privacy
+  Cache-Control: no-store
+/product
+  Cache-Control: no-store
+/profile
+  Cache-Control: no-store
+/myorders
   Cache-Control: no-store
 /order
+  Cache-Control: no-store
+/report
+  Cache-Control: no-store
+/wamd
+  Cache-Control: no-store
+/*.html
   Cache-Control: no-store
 /js/*
   Cache-Control: no-store
 /sw.js
+  Cache-Control: no-store
+/manifest.webmanifest
   Cache-Control: no-store
 /css/*
   Cache-Control: no-cache

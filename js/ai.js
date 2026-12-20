@@ -685,7 +685,7 @@
     L.push('');
     L.push('Showing a product — append [PRODUCT:productId] to your reply:');
     L.push('- Use ONLY ids from the catalog. Max 2 cards per reply. Never invent ids.');
-    L.push('- Put the marker right after the sentence that mentions the product, e.g. "Ye wala milta hai: [PRODUCT:p12]" — the words between two markers are dropped, so do not leave blank lines there.');
+    L.push('- Put the marker right after the sentence that mentions the product, e.g. "This one is available: [PRODUCT:p12]" — the words between two markers are dropped, so do not leave blank lines there.');
     L.push('- A card already shows the photo, name, price, stock, Buy Now, Add to cart and full details — so keep your text to a short comment, not a repeat of the specs.');
     L.push('- Only show a card when the customer asks to see products. For a yes/no, price-only or status question, no card.');
     L.push('- When the customer asks for a product (by name, type or budget), ALWAYS end with the card marker(s) of the best match(es) — a product answer without a card is incomplete.');
@@ -893,7 +893,7 @@
     var note = /[\u0600-\u06FF]/.test(clean)
       ? 'أقرب الخيارات المتوفرة لدينا:'
       : /\b(hai|nahi|ye|wala|chahiye|dikhao)\b/i.test(clean + ' ' + (userText || ''))
-        ? 'Qareebi options ye hain:'
+        ? 'Closest options:'
         : 'Closest options we have:';
     return (clean ? clean + '\n' : '') + note + ' ' +
       picks.map(function (p) { return '[PRODUCT:' + p.id + ']'; }).join(' ');

@@ -88,7 +88,7 @@
     if (!root) return;
 
     if (!App.loaded.products) {
-      if (loadFailed) return; // retry screen pehle se hai, use mat mitao
+      if (loadFailed) return; // retry screen is already up — do not wipe it
       root.innerHTML = '<div class="panel"><p style="color:#6b7280">Loading product…</p></div>';
       return;
     }
@@ -159,7 +159,9 @@
     Array.prototype.forEach.call(root.querySelectorAll('[data-q]'), function (b) {
       b.addEventListener('click', function () {
         var max = (p.stockQty != null && Number(p.stockQty) > 0) ? Number(p.stockQty) : 99;
-        qty = Math.max(1, Math.min(max, 99, qty + Number(b.getAttribute('data-q'))));
+        var want = qty + Number(b.getAttribute('data-q'));
+        if (want > max) App.toast('Only ' + max + ' of these in stock', 'err');
+        qty = Math.max(1, Math.min(max, 99, want));
         render();
       });
     });

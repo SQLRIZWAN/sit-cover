@@ -171,8 +171,10 @@
     var p = location.pathname || '/';
     p = p.replace(/^\/+/, '');
     p = p.replace(/^sit-cover\//, '');
-    if (!p || p === 'index.html') return '';
-    return p;
+    if (!p || p === 'index.html' || p === 'index') return '';
+    // Canonical URLs are the clean form (/order, /about) even when the
+    // customer arrived on the .html form.
+    return p.replace(/\.html$/, '');
   }
 
   function pageUrl(seo, path) {
@@ -216,6 +218,8 @@
     metaSet('property', 'og:description', firstLine(desc));
     metaSet('property', 'og:url', url);
     metaSet('property', 'og:image', img);
+    metaSet('property', 'og:image:width', '1600');
+    metaSet('property', 'og:image:height', '533');
     metaSet('name', 'twitter:card', 'summary_large_image');
     metaSet('name', 'twitter:title', title);
     metaSet('name', 'twitter:description', firstLine(desc));
@@ -257,7 +261,7 @@
     var bits = [];
     if (p.description) bits.push(String(p.description).replace(/\s+/g, ' ').trim());
     if (cfg.address) bits.push('Fix and Fit store — ' + cfg.address + '. Cash on delivery, 24-hour delivery.');
-    var q = p.id != null ? 'product.html?id=' + encodeURIComponent(p.id) : 'product.html';
+    var q = p.id != null ? 'product?id=' + encodeURIComponent(p.id) : 'product';
     App.applySEO({
       title: (p.name || 'Product') + ' — ' + cfg.shopName,
       description: firstLine(bits.join(' ')),
@@ -297,7 +301,7 @@
     return arr;
   };
 
-  // inStock is ONLY the visibility switch ("Website par dikhao"): false means
+  // inStock is ONLY the visibility switch ("show on website"): false means
   // hidden from the website. stockQty is separate: a visible product with
   // stockQty 0 stays listed, shows the Out of Stock badge and cannot be added.
   // Older pages read the badge/Add state from inStock, so copies handed out by
@@ -534,15 +538,17 @@
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   };
 
+  // Returns null when the distance is unknown — the caller must estimate
+  // from the area or tell the customer, never silently charge the top tier.
   App.deliveryFee = function (km) {
     var tiers = App.cfg().deliveryTiers || App.defaults.deliveryTiers;
-    if (km == null || !isFinite(km)) km = 999;
+    if (km == null || !isFinite(km) || km < 0) return null;
     for (var i = 0; i < tiers.length; i++) {
       var t = tiers[i];
       var max = t.maxKm;
       if (max == null || km <= max) return Number(t.fee) || 0;
     }
-    return 5;
+    return null;
   };
 
   App.cartKey = 'sc_cart';
@@ -636,7 +642,10 @@
       var m = App.firstMedia(p);
       var image = p.mini || p.thumb || (m ? App.mediaThumb(m, 300) : '');
       var want = (found ? (found.qty || 1) : 0) + (qty || 1);
-      if (chk.max !== null && want > chk.max) want = chk.max;
+      if (chk.max !== null && want > chk.max) {
+        App.toast('Only ' + chk.max + ' of these in stock — quantity set to ' + chk.max, 'err');
+        want = chk.max;
+      }
       if (found) {
         found.qty = want;
         found.price = p.price;
@@ -653,7 +662,10 @@
       if (!chk.ok) { App.toast(chk.msg, 'err'); return null; }
       var m = App.firstMedia(p);
       var n = Math.max(1, Number(qty) || 1);
-      if (chk.max !== null && n > chk.max) n = chk.max;
+      if (chk.max !== null && n > chk.max) {
+        App.toast('Only ' + chk.max + ' of these in stock — quantity set to ' + chk.max, 'err');
+        n = chk.max;
+      }
       App.Cart.save([{
         id: p.id, name: p.name, price: Number(p.price) || 0,
         qty: n, image: p.mini || p.thumb || (m ? App.mediaThumb(m, 300) : '')
@@ -976,7 +988,9 @@
     var rule = '━━━━━━━━━━━━━━━━';
     var items = o.items || [];
     var pay = o.paymentMethod === 'wamd' ? '📲 WAMD (prepaid)' : '💵 Cash on Delivery';
-    var dist = o.distanceKm != null ? Number(o.distanceKm).toFixed(1) + ' km' : 'flat rate';
+    var dist = o.distanceKm != null
+      ? Number(o.distanceKm).toFixed(1) + ' km' + (o.deliveryFeeEstimated ? ', estimated from area' : '')
+      : 'to be confirmed';
 
     L.push('*NEW ORDER*');
     L.push('*' + cfg.shopName + '*');
@@ -1008,11 +1022,13 @@
       L.push('📍 https://maps.google.com/?q=' + o.customer.lat + ',' + o.customer.lng);
     }
 
-    if (o.paymentScreenshot) {
+    if (o.paymentMethod === 'wamd' && o.paymentScreenshot) {
       L.push(rule);
-      L.push(withPhotos
-        ? '📸 The payment screenshot travels with this message.'
-        : '📸 Payment screenshot saved with this order — open it in the admin panel.');
+      L.push(o._shotFailed
+        ? '📸 Payment screenshot could not be saved — please send it in this WhatsApp chat.'
+        : withPhotos
+          ? '📸 The payment screenshot travels with this message.'
+          : '📸 Payment screenshot saved with this order — open it in the admin panel.');
     }
     if (withPhotos) {
       L.push('📷 The product photo travels with this message.');
@@ -1458,7 +1474,7 @@
       console.warn('categories', e);
       App.loaded.categories = true;
       fire('categories');
-      showOffline('Category load nahi hui — internet check karke retry karo.', true);
+      showOffline('Categories could not load — check your internet and retry.', true);
     });
 
     DB.ref('products').on('value', function (s) {
@@ -1471,7 +1487,7 @@
       console.warn('products', e);
       App.loaded.products = true;
       fire('products');
-      showOffline('Product load nahi hue — internet check karke retry karo.', true);
+      showOffline('Products could not load — check your internet and retry.', true);
     });
 
     // Live feed of the customer's OWN orders — powers the "My Orders" badge,
@@ -1643,10 +1659,10 @@
           if (e2) { showOffline('Cannot load Firebase database module.', true); return; }
           try {
             firebase.initializeApp(cfg);
-            // Product/category/config public-read hain: data login ka
-            // intezaar kiye bina load karo, warna auth slow/fail ho to
-            // poori shop "Loading products" par atak jati hai.
-            // Anonymous sign-in saath-saath chalta hai (apne order ke liye).
+            // Products/categories/config are public-read: load them without
+            // waiting for sign-in, or a slow/failed auth leaves the whole
+            // shop stuck on "Loading products". Anonymous sign-in runs
+            // alongside (it is what ties an order to this device).
             connectDB(); fire('fbReady');
             startAnonAuth(function () { syncMyOrders(); });
           } catch (e) {
@@ -1693,9 +1709,9 @@
           setTimeout(finish, 300);
         });
       }
-      // Pehla auth event dekho: user pehle se signed in ho (Google) to anon
-      // sign-in bilkul mat karo, warna woh wapas anonymous ban jata hai.
-      // User na ho tab hi anon karo. Listener hamesha rehta hai taake har
+      // Watch the first auth event: if the user is already signed in
+      // (Google), never sign in anonymously or they would be downgraded.
+      // Only go anonymous when there is no user. The listener stays so every
       // auth change par setFbUid update ho (sign-out par dobara anon).
       a.onAuthStateChanged(function (u) {
         setFbUid(u);
@@ -1817,8 +1833,22 @@
       });
 
       if (!window.__DISABLE_SW && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        // updateViaCache:'none' + reg.update() so a new deploy is picked up
+        // immediately instead of waiting on the HTTP cache; when the new
+        // worker takes control, reload exactly once to run the fresh shell.
+        var hadController = !!navigator.serviceWorker.controller;
+        var swReloaded = false;
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (!hadController || swReloaded) return;
+          swReloaded = true;
+          try { location.reload(); } catch (e) {}
+        });
         window.addEventListener('load', function () {
-          try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+          try {
+            navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+              .then(function (reg) { if (reg && reg.update) return reg.update(); })
+              .catch(function () {});
+          } catch (e) {}
         });
       }
 
@@ -1889,8 +1919,8 @@
   };
 
   App.boot = function () {
-    // Preloader sab se pehle: baaki kisi step mein error aaye to bhi
-    // safed splash screen par page atka na rahe.
+    // Preloader first: even if a later step errors, the page must not stay
+    // stuck on the white splash screen.
     try { initPreloader(); } catch (e) { console.error('preloader', e); }
     var h = $('#siteHeader');
     if (h) {
@@ -1920,7 +1950,7 @@
         fire('myOrders');
       }
     });
-    try { loadFirebase(); } catch (e) { console.error('firebase', e); showOffline('Firebase load nahi hua — internet check karke retry karo.', true); }
+    try { loadFirebase(); } catch (e) { console.error('firebase', e); showOffline('The shop connection could not load — check your internet and retry.', true); }
 
     App.on('products', function () { App.Cart.repair(); App.Cart.syncPrices(); App.updateCartBadge(); });
     App.on('config', function () { App.applyBranding(); });

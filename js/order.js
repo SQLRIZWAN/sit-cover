@@ -10,6 +10,10 @@
     payment: 'cod',
     transferId: '',
     ss: null,
+    feeEstimated: false,
+    geoApprox: false,
+    locAddress: '',
+    submitting: false,
     done: false,
     buyerLoaded: false
   };
@@ -18,7 +22,10 @@
 
   function el(id) { return document.getElementById(id); }
 
-  function feeNow() { return App.deliveryFee(S.distance); }
+  // Unknown distance -> fee 0 on screen and submit is blocked, never the
+  // maximum 5 KD tier by default.
+  function feeNow() { var f = App.deliveryFee(S.distance); return f === null ? 0 : f; }
+  function feeKnown() { return App.deliveryFee(S.distance) !== null; }
 
   // ---- Login gate ---------------------------------------------------------
   // An order can only be placed by a signed-in account: it is what ties the
@@ -101,10 +108,11 @@
         if (max <= 0) out = true;
       }
     }
-    if (max !== null && qty > max) qty = max;
+    var over = max !== null && qty > max;
     return {
-      ok: !out && (max === null || qty <= max),
+      ok: !out && !over,
       out: out,
+      over: over,
       max: max,
       qty: qty,
       name: p.name || item.name
@@ -114,7 +122,8 @@
   function stockProblems(sel) {
     return sel.filter(function (x) { return !stockOf(x).ok; }).map(function (x) {
       var s = stockOf(x);
-      return s.out ? (s.name + ' is out of stock') : (s.name + ' — only ' + s.max + ' left');
+      return s.out ? (s.name + ' is out of stock')
+        : (s.name + ' — only ' + s.max + ' left, please reduce the quantity');
     });
   }
 
@@ -123,7 +132,7 @@
   }
 
   function saveDraft() {
-    try { localStorage.setItem(App.scopedKey('sc_order_draft'), JSON.stringify({ sel: S.sel, customer: S.customer, distance: S.distance, step: S.step, payment: S.payment, transferId: S.transferId })); } catch (e) {}
+    try { localStorage.setItem(App.scopedKey('sc_order_draft'), JSON.stringify({ sel: S.sel, customer: S.customer, distance: S.distance, step: S.step, payment: S.payment, transferId: S.transferId, feeEstimated: S.feeEstimated, geoApprox: S.geoApprox, locAddress: S.locAddress })); } catch (e) {}
   }
 
   function restoreDraft() {
@@ -134,6 +143,14 @@
       S.selInit = true;
       S.customer = d.customer || S.customer;
       S.distance = d.distance == null ? null : d.distance;
+      S.feeEstimated = !!d.feeEstimated;
+      S.geoApprox = !!d.geoApprox;
+      S.locAddress = d.locAddress || '';
+      // A saved pin/estimate only belongs to the address it was taken for.
+      if (S.locAddress && S.customer.address && S.locAddress !== S.customer.address) {
+        S.customer.lat = null; S.customer.lng = null;
+        S.distance = null; S.feeEstimated = false; S.geoApprox = false; S.locAddress = '';
+      }
       if (d.payment === 'wamd' || d.payment === 'cod') S.payment = d.payment;
       if (d.transferId) { S.transferId = d.transferId; if (el('fTransferId')) el('fTransferId').value = d.transferId; }
       S.restoreStep = Math.min(5, Math.max(1, Number(d.step) || 1));
@@ -205,7 +222,7 @@
         '<button type="button" class="ck' + (on ? ' on' : '') + '" data-act="tick"' + (st.ok ? '' : ' disabled') + ' aria-label="select"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg></button>' +
         '<div class="cart-img">' + (x.image ? '<img src="' + App.esc(x.image) + '" alt="" loading="lazy">' : '<div style="display:flex;height:100%;align-items:center;justify-content:center">🛍️</div>') + '</div>' +
         '<div class="cart-nm"><b>' + App.esc(x.name) + '</b><span>' + App.fmtKD(App.linePrice(x)) + ' each</span>' +
-          (st.ok ? '' : '<span class="cart-oos">' + (st.out ? 'Out of stock' : 'Only ' + st.max + ' left') + '</span>') +
+          (st.ok ? '' : '<span class="cart-oos">' + (st.out ? 'Out of stock' : 'Only ' + st.max + ' left — reduce quantity') + '</span>') +
           '<div class="qty" role="group" aria-label="Quantity for ' + App.esc(x.name) + '">' +
             '<button type="button" class="q-b" data-act="minus" aria-label="Decrease quantity of ' + App.esc(x.name) + '">−</button>' +
             '<span class="q-n" aria-live="polite">' + (x.qty || 1) + '</span>' +
@@ -309,16 +326,122 @@
     ].filter(Boolean).join(', ');
   }
 
+  // Approximate centres of common Kuwait areas, used ONLY to estimate the
+  // delivery fee when GPS is unavailable — instead of charging the maximum
+  // 5 KD tier for an unknown distance.
+  var AREA_POINTS = [
+    ['jleeb al shuyoukh|jleeb|jaleeb|جليب', 29.2844, 47.9656, 'Jleeb Al-Shuyoukh'],
+    ['farwaniya|الفروانية', 29.277, 47.958, 'Farwaniya'],
+    ['khaitan|خيطان', 29.302, 47.969, 'Khaitan'],
+    ['al riggae|riggae|الرقعي', 29.290, 47.937, 'Al-Riggae'],
+    ['ardiya|العارضية', 29.272, 47.917, 'Ardiya'],
+    ['andalus|الأندلس', 29.292, 47.901, 'Andalus'],
+    ['firdous|الفردوس', 29.303, 47.892, 'Firdous'],
+    ['omariya|العمرية', 29.293, 47.947, 'Omariya'],
+    ['rabiya|الرابية', 29.290, 47.955, 'Rabiya'],
+    ['sabah al nasser|صباح الناصر', 29.270, 47.895, 'Sabah Al-Nasser'],
+    ['abdullah al mubarak', 29.240, 47.890, 'Abdullah Al-Mubarak'],
+    ['dajeej|الضجيج', 29.255, 47.965, 'Dajeej'],
+    ['shuwaikh|الشويخ', 29.320, 47.940, 'Shuwaikh'],
+    ['kuwait city|sharq|mirqab|الشرق|المرقاب|مدينة الكويت', 29.376, 47.978, 'Kuwait City'],
+    ['shamiya|الشامية', 29.355, 47.955, 'Shamiya'],
+    ['kaifan|كيفان', 29.335, 47.955, 'Kaifan'],
+    ['khaldiya|الخالدية', 29.325, 47.955, 'Khaldiya'],
+    ['rawda|الروضة', 29.330, 47.985, 'Rawda'],
+    ['nuzha|النزهة', 29.340, 47.975, 'Nuzha'],
+    ['faiha|الفيحاء', 29.345, 47.985, 'Faiha'],
+    ['adailiya|العديلية', 29.330, 48.005, 'Adailiya'],
+    ['jabriya|الجابرية', 29.320, 48.020, 'Jabriya'],
+    ['surra|السرة', 29.305, 48.000, 'Surra'],
+    ['qortuba|قرطبة', 29.310, 47.985, 'Qortuba'],
+    ['yarmouk|اليرموك', 29.315, 47.975, 'Yarmouk'],
+    ['hawalli|حولي', 29.333, 48.028, 'Hawalli'],
+    ['salmiya|السالمية', 29.340, 48.075, 'Salmiya'],
+    ['shaab|الشعب', 29.355, 48.045, 'Shaab'],
+    ['dasma|الدسمة', 29.375, 48.035, 'Dasma'],
+    ['mishref|مشرف', 29.270, 48.055, 'Mishref'],
+    ['bayan|بيان', 29.300, 48.045, 'Bayan'],
+    ['sabah al salem|صباح السالم', 29.255, 48.060, 'Sabah Al-Salem'],
+    ['qurain|القرين', 29.210, 48.075, 'Qurain'],
+    ['mubarak al kabeer|مبارك الكبير', 29.225, 48.065, 'Mubarak Al-Kabeer'],
+    ['abu futaira|أبو فطيرة', 29.235, 48.095, 'Abu Futaira'],
+    ['messila|المسيلة', 29.260, 48.090, 'Messila'],
+    ['fintas|الفنطاس', 29.175, 48.120, 'Fintas'],
+    ['egaila|aqila|العقيلة', 29.180, 48.135, 'Egaila'],
+    ['abu halifa|أبو حليفة', 29.155, 48.125, 'Abu Halifa'],
+    ['mahboula|المهبولة', 29.165, 48.115, 'Mahboula'],
+    ['mangaf|المنقف', 29.115, 48.130, 'Mangaf'],
+    ['fahaheel|الفحيحيل', 29.085, 48.090, 'Fahaheel'],
+    ['ahmadi|الأحمدي', 29.075, 48.065, 'Ahmadi'],
+    ['sabahiya|الصباحية', 29.105, 48.095, 'Sabahiya'],
+    ['dhaher|الظهر', 29.180, 48.070, 'Dhaher'],
+    ['hadiya|هدية', 29.185, 48.075, 'Hadiya'],
+    ['riqqa|الرقة', 29.175, 48.115, 'Riqqa'],
+    ['jahra|الجهراء', 29.337, 47.658, 'Jahra'],
+    ['saad al abdullah|سعد العبدالله', 29.305, 47.705, 'Saad Al-Abdullah'],
+    ['gharnata|granada|غرناطة', 29.305, 47.845, 'Gharnata'],
+    ['qairawan|القيروان', 29.315, 47.815, 'Qairawan'],
+    ['sulaibikhat|الصليبيخات', 29.315, 47.835, 'Sulaibikhat'],
+    ['sabah al ahmad|صباح الأحمد', 28.770, 48.130, 'Sabah Al-Ahmad'],
+    ['wafra|الوفرة', 28.570, 48.030, 'Wafra'],
+    ['khairan|الخيران', 28.650, 48.280, 'Khairan'],
+    ['abdali|العبدلي', 30.050, 47.700, 'Abdali']
+  ];
+  function estimateFromArea(area) {
+    var norm = String(area || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ').trim();
+    if (!norm) return null;
+    var best = null;
+    AREA_POINTS.forEach(function (row) {
+      row[0].split('|').forEach(function (alias) {
+        if (norm.indexOf(alias) !== -1 && (!best || alias.length > best.alias.length)) {
+          best = { alias: alias, lat: row[1], lng: row[2], name: row[3] };
+        }
+      });
+    });
+    if (!best) return null;
+    var c = App.cfg();
+    best.km = Math.round(App.haversine(Number(c.shopLat), Number(c.shopLng), best.lat, best.lng) * 10) / 10;
+    return best;
+  }
+
+  // Editing the address after a pin/estimate was taken invalidates that
+  // location: the fee must be re-estimated for the new address.
+  function invalidateLoc() {
+    if (S.customer.lat == null && S.distance == null && !S.feeEstimated) return;
+    S.customer.lat = null;
+    S.customer.lng = null;
+    S.distance = null;
+    S.feeEstimated = false;
+    S.geoApprox = false;
+    S.locAddress = '';
+    if (maps.map && maps.marker) {
+      try { maps.map.removeLayer(maps.marker); } catch (e) {}
+      maps.marker = null;
+    }
+    var box = el('locInfo');
+    if (box) box.innerHTML = '<b>⚠️ Address changed</b> — the previous location was cleared. ' +
+      'Tap “Use my current location”, or press Continue and we will estimate the delivery fee from the new area.';
+    try { saveDraft(); } catch (e) {}
+  }
+
   function updateLocInfo() {
     var box = el('locInfo');
     if (!box) return;
     if (S.customer.lat == null) {
-      box.textContent = 'Tap the button — your area and address will fill automatically.';
+      if (S.feeEstimated && S.distance != null) {
+        box.innerHTML = '📍 <b>Delivery fee estimated from your area</b> (approx ' +
+          S.distance.toFixed(1) + ' km): <b>' + App.fmtKD(feeNow()) + '</b>. ' +
+          'The shop will confirm on WhatsApp if the exact fee differs.';
+      } else {
+        box.textContent = 'Tap the button — your area and address will fill automatically. ' +
+          'No GPS? Type your area and we will estimate the delivery fee from it.';
+      }
       return;
     }
     var d = S.distance != null ? S.distance.toFixed(1) + ' km' : '—';
     box.innerHTML = '✅ Location set — <b>' + App.esc(S.customer.address || 'address filled') + '</b><br>' +
-      d + ' from the shop • Delivery: <b>' + App.fmtKD(feeNow()) + '</b>';
+      d + ' from the shop • Delivery: <b>' + App.fmtKD(feeNow()) + '</b>' +
+      (S.feeEstimated ? ' (estimated)' : '');
   }
 
   function mapFallback(msg) {
@@ -348,8 +471,10 @@
     var c = App.cfg();
     S.distance = App.haversine(Number(c.shopLat), Number(c.shopLng), S.customer.lat, S.customer.lng);
     // Precise sources (map pin, drag, GPS, typed coordinates) clear the
-    // "city-level" warning; netLocate sets it again after calling us.
+    // "city-level" warning; approximate callers set it again after calling us.
     S.geoApprox = false;
+    S.feeEstimated = false;
+    S.locAddress = addressFromForm();
     if (doGeocode) S.geoName = '';
 
     if (maps.map && window.L) {
@@ -391,6 +516,9 @@
       .then(function (j) {
         geoBusy = false;
         if (!j || !j.display_name) return;
+        // Address was edited / location cleared while this was in flight.
+        if (S.customer.lat == null || Math.abs(S.customer.lat - lat) > 0.0001 ||
+            Math.abs(S.customer.lng - lng) > 0.0001) return;
         S.geoName = String(j.display_name);
         var a = j.address || {};
         var area = a.suburb || a.neighbourhood || a.city_district || a.town || a.city || a.village || '';
@@ -400,6 +528,7 @@
         if (street && el('fStreet')) el('fStreet').value = street;
         if (building && el('fBuilding') && !el('fBuilding').value.trim()) el('fBuilding').value = building;
         S.customer.address = addressFromForm() || String(j.display_name).split(',').slice(0, 4).join(', ');
+        S.locAddress = addressFromForm();
         updateLocInfo();
         App.toast('Address filled automatically ✓', 'ok');
       })
@@ -411,7 +540,7 @@
     var l = document.createElement('link');
     l.id = 'leafletCss';
     l.rel = 'stylesheet';
-    l.href = 'css/leaflet.css';
+    l.href = 'css/leaflet.css?v=10';
     document.head.appendChild(l);
   }
 
@@ -469,7 +598,7 @@
       }
       return;
     }
-    App.loadScript('js/leaflet.js', function (err) {
+    App.loadScript('js/leaflet.js?v=10', function (err) {
       if (err) {
         mapFallback('Map library could not load on this connection. GPS, coordinates and “Find my area” still work.');
         return;
@@ -496,6 +625,7 @@
         }
         setLoc(Number(j.latitude), Number(j.longitude), null, false);
         S.geoApprox = true;
+        S.feeEstimated = true;
         S.geoName = [j.city, j.region, j.country].filter(Boolean).join(', ');
         updateLocInfo();
         App.toast('Approximate location set ✓ — drag the pin to your building', 'ok');
@@ -554,8 +684,9 @@
       } else {
         msg = 'the phone did not return a location.';
       }
-      locNote(msg + ' You can still type your area and address above.');
-      App.toast('Location unavailable — type your address above');
+      locNote(msg + ' You can still type your area and address above — the delivery fee ' +
+        'will be estimated from your area. You will not be charged the maximum fee just because GPS failed.');
+      App.toast('Location unavailable — type your area above');
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   }
 
@@ -575,7 +706,11 @@
     if (auto) locNote('GPS is off, so we are using your typed address to find the delivery point…');
     return App.aiGeocode(addr).then(function (g) {
       setLoc(g.lat, g.lng, null, false);
-      locNote('We found your area from the address you typed ✓ — you can Continue now.');
+      S.geoApprox = true;
+      S.feeEstimated = true;
+      S.locAddress = addressFromForm();
+      locNote('We found your area from the address you typed ✓ — delivery fee estimated at ' +
+        App.fmtKD(feeNow()) + '. You can Continue now.');
       App.toast('Delivery point locked ✓', 'ok');
       return true;
     }).catch(function () {
@@ -600,13 +735,29 @@
     S.customer.address = addressFromForm();
 
     // Keep (or recompute) the shop→customer distance so the tiered delivery
-    // fee in step 3 is based on real kilometres, not a flat rate.
+    // fee is based on real kilometres, not a flat rate. Without GPS, estimate
+    // from the typed area; if the area is unknown, say so clearly instead of
+    // silently charging the maximum 5 KD tier.
     if (S.customer.lat != null && S.customer.lng != null) {
       var cc = App.cfg();
       S.distance = App.haversine(Number(cc.shopLat), Number(cc.shopLng), S.customer.lat, S.customer.lng);
       S.distance = Math.round(S.distance * 10) / 10;
     } else {
-      S.distance = null;
+      var est = estimateFromArea(el('fArea').value);
+      if (est) {
+        S.distance = est.km;
+        S.feeEstimated = true;
+        S.geoApprox = true;
+        S.locAddress = addressFromForm();
+        locNote('GPS location not used — delivery fee estimated from your area (' + est.name +
+          ', approx ' + est.km.toFixed(1) + ' km): ' + App.fmtKD(feeNow()) +
+          '. The shop will confirm on WhatsApp if the exact fee differs.');
+      } else {
+        S.distance = null;
+        S.feeEstimated = false;
+        saveBuyer();
+        return 'needLoc';
+      }
     }
 
     saveBuyer();
@@ -630,7 +781,8 @@
     if (el('s4Next')) el('s4Next').textContent = wamd ? 'I Have Paid →' : '✅ Place Order';
     if (el('wamdAmount')) el('wamdAmount').textContent = App.fmtKD(total);
     if (el('wSub')) el('wSub').textContent = App.fmtKD(sub);
-    if (el('wFee')) el('wFee').textContent = App.fmtKD(fee);
+    if (el('wFee')) el('wFee').textContent = feeKnown()
+      ? App.fmtKD(fee) + (S.feeEstimated ? ' (estimated)' : '') : '—';
     if (el('wTotal')) el('wTotal').textContent = App.fmtKD(total);
     if (el('wamdName')) el('wamdName').textContent = cfg.wamdName || cfg.shopName || 'Shop account';
     if (el('wamdNumber')) el('wamdNumber').textContent = cfg.wamdNumber || cfg.ownerPhone || '—';
@@ -641,7 +793,8 @@
           return '<div class="summary-line"><span>' + App.esc(x.name) + ' × ' + (x.qty || 1) + '</span><b>' +
             App.fmtKD(App.linePrice(x) * (x.qty || 1)) + '</b></div>';
         }).join('') +
-        '<div class="summary-line"><span>Delivery</span><b>' + App.fmtKD(fee) + '</b></div>' +
+        '<div class="summary-line"><span>Delivery' + (S.feeEstimated ? ' (estimated from area)' : '') +
+          '</span><b>' + (feeKnown() ? App.fmtKD(fee) : 'to be confirmed') + '</b></div>' +
         '<div class="summary-line"><span>Deliver to</span><b>' + App.esc(S.customer.address || '—') + '</b></div>';
     }
     if (el('proofTotal')) el('proofTotal').textContent = App.fmtKD(total);
@@ -661,7 +814,7 @@
     if (w) w.style.display = method === 'wamd' ? 'block' : 'none';
 
     if (method === 'wamd' && !silent) {
-      App.toast('Next page par WAMD details aur total dikhega');
+      App.toast('WAMD details and the total will show on the next step');
     }
   }
 
@@ -797,7 +950,7 @@
           return cur - line.qty;
         }).then(function (res) {
           if (!res || !res.committed) {
-            var e = new Error(line.name + ' ka stock khatam ho gaya hai');
+            var e = new Error(line.name + ' is out of stock');
             e.stockOut = true;
             throw e;
           }
@@ -810,8 +963,69 @@
     });
   }
 
+  // Idempotency: one deterministic order id per checkout fingerprint,
+  // persisted across reloads/retries. A double tap, a retry after a timeout
+  // or a reload mid-submit therefore lands on the SAME orders/<id> node —
+  // the database rules only allow creating it once (!data.exists), and the
+  // existence check below stops a second stock deduction / stats count.
+  function orderFingerprint(sel, sub, fee, total) {
+    var raw = JSON.stringify({
+      items: sel.map(function (x) { return [String(x.id), Number(x.qty || 1), App.linePrice(x)]; }),
+      sub: sub, fee: fee, total: total, pay: S.payment,
+      tid: S.payment === 'wamd' ? S.transferId : '',
+      phone: S.customer.phone, addr: S.customer.address, km: S.distance
+    });
+    var h = 5381;
+    for (var i = 0; i < raw.length; i++) h = ((h << 5) + h + raw.charCodeAt(i)) >>> 0;
+    return 'fp' + h.toString(36) + '_' + raw.length;
+  }
+  function idemOrderId(fp) {
+    try {
+      var saved = JSON.parse(localStorage.getItem(App.scopedKey('sc_order_idem')) || 'null');
+      if (saved && saved.fp === fp && saved.id) return saved.id;
+    } catch (e) {}
+    var id = 'o' + Date.now().toString(36) +
+      Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+    try { localStorage.setItem(App.scopedKey('sc_order_idem'), JSON.stringify({ fp: fp, id: id })); } catch (e) {}
+    return id;
+  }
+  function clearIdem() {
+    try { localStorage.removeItem(App.scopedKey('sc_order_idem')); } catch (e) {}
+  }
+
+  // Payment screenshot write. WAMD only — a COD order never carries one.
+  // Awaited before WhatsApp opens so the shop message never claims a
+  // screenshot that has not actually been saved yet.
+  function writeShot(id, order) {
+    if (S.payment !== 'wamd' || !S.ss || !S.ss.url) return Promise.resolve(true);
+    try {
+      if (localStorage.getItem('sc_shot_saved') === id) return Promise.resolve(true);
+    } catch (e) {}
+    return App.makeVariant(S.ss.url, 1000, 0.65)
+      .then(function (small) {
+        var url = small || S.ss.url;
+        if (url.length > 390000) throw new Error('too large');
+        return App.DB.ref('order_shots/' + id).set(url);
+      })
+      .then(function () {
+        App.state.shotSaved = true;
+        try { localStorage.setItem('sc_shot_saved', id); } catch (e) {}
+        return true;
+      })
+      .catch(function () {
+        order._shotFailed = true;
+        App.toast('Payment screenshot could not be saved — send it in the WhatsApp chat instead', 'err');
+        return false;
+      });
+  }
+
   function doSubmit() {
     var btn = S.payment === 'wamd' ? el('btnSubmit') : el('s4Next');
+    if (S.submitting) {
+      App.toast('Your order is already being submitted — please wait');
+      return;
+    }
+    if (S.done) return;
     if (!signedIn()) {
       applyGate();
       App.toast('Please sign in with Google to place your order', 'err');
@@ -837,6 +1051,11 @@
       goStep(2);
       return;
     }
+    if (!feeKnown()) {
+      App.toast('Delivery fee is not calculated yet — set your location or area first', 'err');
+      goStep(2);
+      return;
+    }
     S.transferId = el('fTransferId') ? el('fTransferId').value.trim() : S.transferId;
     if (S.payment === 'wamd' && !S.transferId) {
       App.toast('Please enter your WAMD transfer ID', 'err');
@@ -846,7 +1065,7 @@
     }
     if (S.payment === 'wamd' && !(S.ss && typeof S.ss.url === 'string' &&
         (/^data:image\//i.test(S.ss.url) || /^https:\/\//i.test(S.ss.url)))) {
-      App.toast('WAMD payment ka screenshot lazmi hai — pehle screenshot attach karo, phir order submit hoga', 'err');
+      App.toast('A WAMD payment screenshot is required — attach it first, then submit your order', 'err');
       goStep(5);
       var ssBox = el('ssBox');
       if (ssBox) {
@@ -857,6 +1076,7 @@
       return;
     }
 
+    S.submitting = true;
     setBtnLoading(btn, true, 'Submitting order…');
     var stopProgress = startSubmitProgress(btn);
 
@@ -879,6 +1099,7 @@
       }),
       subtotal: sub,
       deliveryFee: fee,
+      deliveryFeeEstimated: !!S.feeEstimated,
       total: total,
       distanceKm: S.distance != null ? Math.round(S.distance * 10) / 10 : null,
       paymentMethod: S.payment,
@@ -896,75 +1117,80 @@
       fid: App.fbUid || '',
       email: me.email || '',
       uname: me.name || S.customer.name || '',
-      paymentScreenshot: S.ss ? { inline: 1 } : null,
+      // COD never carries a screenshot, even if one was attached earlier.
+      paymentScreenshot: (S.payment === 'wamd' && S.ss) ? { inline: 1 } : null,
       paymentTransferId: S.payment === 'wamd' ? S.transferId : '',
       status: 'new',
       whatsappSent: false,
       createdAt: firebase.database.ServerValue.TIMESTAMP
     };
 
-    var ref = App.DB.ref('orders').push();
-    var id = ref.key;
+    var fp = orderFingerprint(sel, sub, fee, total);
+    var id = idemOrderId(fp);
     order.id = id;
+    order.idempotencyKey = id;
+    var ref = App.DB.ref('orders/' + id);
 
     var deducted = [];
-    var savePromise = deductStock(sel).then(function (done) {
-      deducted = done;
-      order.stockDeducted = deducted.length > 0;
-      var myIdsWrites = [];
-      if (App.fbUid) {
-        myIdsWrites.push(App.DB.ref('stats/myorders/' + App.fbUid + '/' + id).set(true).catch(function () {}));
+    var freshSave = false;
+    var savePromise = ref.once('value').then(function (snap) {
+      if (snap && snap.exists()) {
+        // Same checkout already saved (double tap / retry / reload):
+        // reuse it — no second stock deduction, no second stats count.
+        var existing = snap.val() || order;
+        existing.id = id;
+        return existing;
       }
-      var accUid = me.uid || '';
-      if (accUid && accUid !== App.fbUid) {
-        myIdsWrites.push(App.DB.ref('stats/myorders/' + accUid + '/' + id).set(true).catch(function () {}));
-      }
-      return Promise.all([ref.set(order)].concat(myIdsWrites));
+      freshSave = true;
+      return deductStock(sel).then(function (done) {
+        deducted = done;
+        order.stockDeducted = deducted.length > 0;
+        var myIdsWrites = [];
+        if (App.fbUid) {
+          myIdsWrites.push(App.DB.ref('stats/myorders/' + App.fbUid + '/' + id).set(true).catch(function () {}));
+        }
+        var accUid = me.uid || '';
+        if (accUid && accUid !== App.fbUid) {
+          myIdsWrites.push(App.DB.ref('stats/myorders/' + accUid + '/' + id).set(true).catch(function () {}));
+        }
+        return Promise.all([ref.set(order)].concat(myIdsWrites)).then(function () { return order; });
+      });
     });
     var saveTimeout = new Promise(function (_, reject) {
-      setTimeout(function () { reject(new Error('The connection is taking too long. Please check internet and try again.')); }, 15000);
+      setTimeout(function () {
+        var e = new Error('The connection is taking too long.');
+        e.isTimeout = true;
+        reject(e);
+      }, 15000);
     });
 
-    Promise.race([savePromise, saveTimeout]).then(function () {
+    Promise.race([savePromise, saveTimeout]).then(function (savedOrder) {
       stopProgress('Order saved ✓');
       var ts = Date.now();
-      var rev = total;
+      var rev = Number(savedOrder.total) || total;
 
-      var SV = firebase.database.ServerValue;
-      var addRev = Math.round(rev * 1000) / 1000;
-      App.DB.ref('stats/daily/' + App.todayKey()).update({
-        orders: SV.increment(1),
-        revenue: SV.increment(addRev)
-      }).catch(function () {});
-      App.DB.ref('stats/allTime').update({
-        orders: SV.increment(1),
-        revenue: SV.increment(addRev)
-      }).catch(function () {});
-      var ck = customerKey(S.customer.phone);
-      if (ck) {
-        App.DB.ref('stats/customers/' + ck).update({
-          fid: App.fbUid || '',
-          name: S.customer.name,
-          phone: S.customer.phone,
+      if (freshSave) {
+        var SV = firebase.database.ServerValue;
+        var addRev = Math.round(rev * 1000) / 1000;
+        App.DB.ref('stats/daily/' + App.todayKey()).update({
           orders: SV.increment(1),
-          revenue: SV.increment(addRev),
-          lastOrder: ts
+          revenue: SV.increment(addRev)
         }).catch(function () {});
-      }
-
-      if (S.ss && S.ss.url) {
-        // Compress hard before writing: the database rule caps the string at
-        // ~400 KB, so a full-res phone photo would be silently rejected.
-        var shotWrite = App.makeVariant(S.ss.url, 1000, 0.65)
-          .then(function (small) {
-            var url = small || S.ss.url;
-            if (url.length > 390000) throw new Error('too large');
-            return App.DB.ref('order_shots/' + id).set(url);
-          })
-          .then(function () { App.state.shotSaved = true; })
-          .catch(function () {
-            App.toast('Payment screenshot could not be saved — send it in the WhatsApp chat instead', 'err');
-          });
+        App.DB.ref('stats/allTime').update({
+          orders: SV.increment(1),
+          revenue: SV.increment(addRev)
+        }).catch(function () {});
+        var ck = customerKey(S.customer.phone);
+        if (ck) {
+          App.DB.ref('stats/customers/' + ck).update({
+            fid: App.fbUid || '',
+            name: S.customer.name,
+            phone: S.customer.phone,
+            orders: SV.increment(1),
+            revenue: SV.increment(addRev),
+            lastOrder: ts
+          }).catch(function () {});
+        }
       }
 
       // Auto-save the phone the customer typed during checkout into their
@@ -976,15 +1202,32 @@
         }
       } catch (e) {}
 
-      saveBuyer();
-      App.Cart.removeIds(sel.map(function (x) { return x.id; }));
-      showDone(id, total, order, cfg);
+      // Screenshot first, WhatsApp second: showDone auto-opens WhatsApp, so
+      // the write must finish (or fail loudly) before it runs.
+      return writeShot(id, savedOrder).then(function () {
+        S.submitting = false;
+        clearIdem();
+        saveBuyer();
+        App.Cart.removeIds(sel.map(function (x) { return x.id; }));
+        showDone(id, rev, savedOrder, cfg);
+      });
     }).catch(function (e) {
+      if (e && e.isTimeout) {
+        // The write may still land. Keep the submit locked and keep the
+        // idempotency id: a reload/retry reuses the same order node instead
+        // of creating a duplicate, and stock is not rolled back under an
+        // order that may exist.
+        stopProgress('Still saving — do not submit again');
+        App.toast('Connection is slow — your order may already be saved. ' +
+          'Wait a minute, then check My Orders before ordering again.', 'err');
+        return;
+      }
+      S.submitting = false;
       stopProgress();
       setBtnLoading(btn, false);
       if (deducted.length) rollbackStock(deducted);
       if (e && e.stockOut) {
-        App.toast(e.message + ' — order submit nahi hua', 'err');
+        App.toast(e.message + ' — your order was not submitted', 'err');
         goStep(1);
         renderCart();
       } else {
@@ -1005,7 +1248,7 @@
       '<div class="ds-sec">' +
         '<h4>📦 Items ordered</h4>' + rows +
         '<div class="tot-row"><span>Subtotal</span><b>' + App.fmtKD(order.subtotal) + '</b></div>' +
-        '<div class="tot-row"><span>Delivery</span><b>' + App.fmtKD(order.deliveryFee) + '</b></div>' +
+        '<div class="tot-row"><span>Delivery' + (order.deliveryFeeEstimated ? ' (estimated)' : '') + '</span><b>' + App.fmtKD(order.deliveryFee) + '</b></div>' +
         '<div class="tot-row big"><span>Total paid</span><span>' + App.fmtKD(order.total) + '</span></div>' +
       '</div>' +
       '<div class="ds-sec">' +
@@ -1042,6 +1285,7 @@
   }
 
   function showDone(id, total, order, cfg) {
+    if (S.done) return;
     var done = el('doneView');
     var flow = el('orderFlow');
     S.done = true;
@@ -1079,7 +1323,7 @@
 
     var shareWrap = el('doneShare');
     if (shareWrap) {
-      if (order.paymentScreenshot && S.ss && S.ss.url) shareWrap.style.display = 'flex';
+      if (order.paymentMethod === 'wamd' && order.paymentScreenshot && S.ss && S.ss.url) shareWrap.style.display = 'flex';
       else shareWrap.style.display = 'none';
     }
 
@@ -1128,7 +1372,7 @@
     var img = null;
     (order.items || []).forEach(function (it) { if (!img && it && it.image) img = it.image; });
     if (img) { var pf = dataUriToFile(img, 'product-photo'); if (pf) files.push(pf); }
-    if (S.ss && S.ss.url) { var sf = dataUriToFile(S.ss.url, 'payment-screenshot'); if (sf) files.push(sf); }
+    if (order.paymentMethod === 'wamd' && S.ss && S.ss.url) { var sf = dataUriToFile(S.ss.url, 'payment-screenshot'); if (sf) files.push(sf); }
     var text = App.buildWaMessage(order, cfg || App.cfg(), files.length > 0);
     var canShare = files.length && navigator.share && navigator.canShare && navigator.canShare({ files: files });
     if (canShare) {
@@ -1143,7 +1387,7 @@
   // WhatsApp text links cannot carry a file — hand the screenshot to the
   // phone's share sheet instead, which opens WhatsApp with the image attached.
   function shareScreenshot() {
-    if (!S.ss || !S.ss.url) return;
+    if (S.payment !== 'wamd' || !S.ss || !S.ss.url) return;
     if (!/^data:/.test(S.ss.url)) { window.open(S.ss.url, '_blank', 'noopener'); return; }
     var b64 = S.ss.url.split(',')[1] || '';
     var bin = atob(b64);
@@ -1184,8 +1428,32 @@
 
     var s2n = el('s2Next');
     if (s2n) s2n.addEventListener('click', function () {
-      if (!validateStep2()) return;
-      goStep(3);
+      var v = validateStep2();
+      if (v === true) { goStep(3); return; }
+      if (v !== 'needLoc') return;
+      // Unknown area and no GPS: try placing the typed address, and if that
+      // fails tell the customer plainly instead of charging the maximum fee.
+      s2n.disabled = true;
+      aiLocate(true).then(function (ok) {
+        s2n.disabled = false;
+        if (ok && validateStep2() === true) { goStep(3); return; }
+        locNote('We could not estimate the delivery fee for this area. Tap “Use my current ' +
+          'location”, or check the area name spelling. We will not charge you the maximum ' +
+          '5 KD fee without a location.');
+        App.toast('Delivery fee could not be estimated — set your location or check the area', 'err');
+        if (el('fArea')) el('fArea').focus();
+      });
+    });
+
+    // Any address edit after a pin/estimate invalidates that location.
+    ['fArea', 'fBlock', 'fStreet', 'fBuilding'].forEach(function (fid) {
+      var inp = el(fid);
+      if (!inp) return;
+      inp.addEventListener('input', function () {
+        if ((S.customer.lat != null || S.feeEstimated) && addressFromForm() !== S.locAddress) {
+          invalidateLoc();
+        }
+      });
     });
     var s2b = el('s2Back');
     if (s2b) s2b.addEventListener('click', function () { goStep(1); });

@@ -106,7 +106,7 @@
   function waitForFirebaseAuth(cb, tries) {
     tries = tries || 0;
     if (window.firebase && firebase.auth && firebase.apps && firebase.apps.length) { cb(firebase.auth()); return; }
-    if (tries > 60) { AppAuth.notify('Login load nahi hua, page refresh karke phir try karo.', 'err'); return; }
+    if (tries > 60) { AppAuth.notify('Sign-in could not load. Refresh the page and try again.', 'err'); return; }
     setTimeout(function () { waitForFirebaseAuth(cb, tries + 1); }, 250);
   }
 
@@ -138,8 +138,8 @@
     else pendingPublish = { user: App.state.auth, first: first };
   }
 
-  // Google login seedha Firebase Auth se hai (Supabase project band/paused
-  // hone par login ruk jata tha). Provider sit-cover project mein on hai.
+  // Google sign-in goes straight through Firebase Auth (a paused Supabase
+  // project used to break login). The provider is enabled on sit-cover.
   function signIn(returnTo) {
     try { sessionStorage.setItem('sc_login_return', absoluteUrl(returnTo)); } catch (e) {}
     waitForFirebaseAuth(function (auth) {
@@ -147,19 +147,19 @@
       provider.setCustomParameters({ prompt: 'select_account' });
       auth.signInWithPopup(provider).then(function (cred) {
         saveGoogleUser(cred && cred.user);
-        AppAuth.notify('Google login ho gaya.');
+        AppAuth.notify('Signed in with Google.');
       }).catch(function (err) {
         var code = (err && err.code) || '';
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-          AppAuth.notify('Google login cancel ho gaya — aap isi page par hain, jab chaaho phir try karo.');
+          AppAuth.notify('Google sign-in was cancelled — you are still on this page. Try again whenever you like.');
           return;
         }
         if (code === 'auth/popup-blocked') {
-          AppAuth.notify('Browser ne Google popup rok diya — popup allow karke phir login try karo.', 'err');
+          AppAuth.notify('Your browser blocked the Google popup — allow popups and try signing in again.', 'err');
           return;
         }
         if (code === 'auth/operation-not-supported-in-this-environment') {
-          AppAuth.notify('Is browser mein Google login nahi chalega — Chrome ya Safari mein kholo.', 'err');
+          AppAuth.notify('Google sign-in will not work in this browser — open the shop in Chrome or Safari.', 'err');
           return;
         }
         AppAuth.notify(friendlyError({ code: code, message: err && err.message }), 'err');
@@ -173,7 +173,7 @@
     App.fire('auth');
     waitForFirebaseAuth(function (auth) {
       auth.signOut().then(function () {
-        // Guest ke liye wapas anonymous session, taake cart/order chalta rahe.
+        // Back to an anonymous session for guests, so cart/orders keep working.
         auth.signInAnonymously().catch(function () {});
       }).catch(function () {});
     });
@@ -270,9 +270,9 @@
     var code = (e && e.code) || '';
     if (code === 'access_denied' || code === 'user_cancelled') return 'Google sign-in was cancelled.';
     if (code === 'bad_token') return 'Google sign-in failed — please try again.';
-    if (code === 'auth/admin-restricted-operation') return 'Login abhi band hai, thodi der baad try karo.';
-    if (code === 'auth/unauthorized-domain') return 'Is domain par login allowed nahi hai, shop wale link se kholo.';
-    if (code === 'auth/network-request-failed') return 'Internet slow hai, login phir try karo.';
+    if (code === 'auth/admin-restricted-operation') return 'Sign-in is temporarily unavailable. Please try again in a little while.';
+    if (code === 'auth/unauthorized-domain') return 'Sign-in is not allowed on this domain — open the shop from its official link.';
+    if (code === 'auth/network-request-failed') return 'Your internet looks slow — please try signing in again.';
     if (e && e.message) return e.message;
     if (e && e.description) return String(e.description).replace(/\+/g, ' ');
     return 'Google sign-in failed. Please try again.';
